@@ -255,8 +255,7 @@ namespace Bot.Core.Tasks.Modules
 
             await SelectFlagAsync(settings.OwnTeam, instance, logger, cancellationToken);
             await ClickAsync(instance, logger, DeployPoint);
-            await Task.Delay(2500, cancellationToken);
-            if ((await MatchAsync(DeployButtonTemplate, DeployButtonArea, Threshold, instance, logger)).found)
+            if (!await WaitForDeployScreenAsync(false, instance, logger, cancellationToken))
             {
                 await SaveStepScreenshotAsync("deploy-stayed", instance, logger);
                 logger.LogWarning($"[{character}] Bear Hunt: Deploy did not send the own rally (troops not home?)");
@@ -296,15 +295,20 @@ namespace Bot.Core.Tasks.Modules
             if (!rally.found)
                 return await RallyStepFailedAsync(character, "no Rally on the bear's card", "no-rally-button", instance, logger, cancellationToken);
             await ClickCenterInRectAsync(instance, logger, rally.rect);
-            await Task.Delay(2000, cancellationToken);
 
-            var hold = await MatchAsync(HoldRallyTemplate, HoldRallyArea, BearThreshold, instance, logger);
+            // polled instead of fixed 2 s / 2.5 s waits: the Hold a rally popup (or straight the deploy screen), then the deploy screen
+            (bool found, Rectangle rect, double confidence) hold = default;
+            await PollAsync(async () =>
+            {
+                hold = await MatchAsync(HoldRallyTemplate, HoldRallyArea, BearThreshold, instance, logger);
+                return hold.found || (await MatchAsync(DeployButtonTemplate, DeployButtonArea, Threshold, instance, logger)).found;
+            }, 6, cancellationToken);
             if (hold.found)
             {
+                await Task.Delay(300, cancellationToken);   // let the popup settle before the tap
                 await ClickCenterInRectAsync(instance, logger, hold.rect);
-                await Task.Delay(2500, cancellationToken);
             }
-            if ((await MatchAsync(DeployButtonTemplate, DeployButtonArea, Threshold, instance, logger)).found) return true;
+            if (await WaitForDeployScreenAsync(true, instance, logger, cancellationToken)) return true;
             return await RallyStepFailedAsync(character, "no deploy screen after Hold a rally", "no-deploy", instance, logger, cancellationToken);
         }
 
@@ -315,8 +319,9 @@ namespace Bot.Core.Tasks.Modules
             {
                 await Task.Delay(attempt == 0 ? 1000 : 2500, cancellationToken);
                 await ClickAsync(instance, logger, BearPoint);
-                await Task.Delay(2000, cancellationToken);
-                if ((await MatchAsync(BearTitleTemplate, BearCardArea, BearThreshold, instance, logger)).found) return true;
+                // polled (0.7-2.2 s) instead of a fixed 2 s
+                if (await PollAsync(async () => (await MatchAsync(BearTitleTemplate, BearCardArea, BearThreshold, instance, logger)).found, 4, cancellationToken))
+                    return true;
             }
             return false;
         }
@@ -385,7 +390,8 @@ namespace Bot.Core.Tasks.Modules
                 if (!await JoinAsync(character, bear.Value, settings.JoinFlag(joinsOut + joined), instance, logger, cancellationToken)) continue;
                 joined++;
                 BearHuntStatus.CountJoin(character);
-                await Task.Delay(2000, cancellationToken);  // let the list refresh: the joined "+" turns grey
+                // let the list refresh: the joined "+" turns grey (JoinAsync already waited for the War list; its row is in tried)
+                await Task.Delay(1000, cancellationToken);
             }
             logger.LogInfo($"[{character}] Bear Hunt: joined {joined} rallies (join flags {string.Join("/", settings.JoinFlags)})");
             return joined;

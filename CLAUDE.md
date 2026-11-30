@@ -167,7 +167,7 @@ data/                 # next to the exe, created at runtime: daily_gates.json, t
 - **Multi-instance**: Per-instance locks, cached screenshots (500 ms), progressive delays.
 - **Screenshots**: ADB `exec:screencap` raw framebuffer (~270 ms). `DecodedScreenshotCache` shares decoded/gray/HSV Mats between matches on the same screenshot byte[].
 - **Template matching**: Use search areas and pick thresholds from measured scores (e.g. "0.97-1.00 present, <= 0.47 elsewhere" in a comment next to the constant).
-- **Delays**: The `Task.Delay` waits in tasks are tuned to game animations. Don't shorten them for speed.
+- **Delays**: The `Task.Delay` waits in tasks are tuned to game animations. Don't shorten them for speed. To speed up a step, replace a fixed wait after a tap with a poll for the next screen (`RallyTaskBase.PollAsync`: first look after 700 ms, past the 500 ms screenshot cache that taps don't clear, then every 500 ms), as the rally join/deploy steps do.
 - **Scrolling lists**: use slow, short drags (e.g. 200 px over 1.5 s). A fast swipe flings the list a varying distance (300-566 px seen), so rows can skip past unjudged (Alliance Mobilization).
 
 ## Live testing on LDPlayer

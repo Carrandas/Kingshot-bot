@@ -300,8 +300,9 @@ namespace Bot.Core.Tasks.Modules
         protected async Task<bool> JoinAsync(string character, System.Drawing.Point plus, int team, int instance, LogService logger, CancellationToken cancellationToken)
         {
             await ClickAsync(instance, logger, plus);
-            await Task.Delay(2000, cancellationToken);
-            if (!(await MatchAsync(DeployButtonTemplate, DeployButtonArea, Threshold, instance, logger)).found)
+            // polled instead of a fixed 2 s: goes on as soon as the deploy screen is up (the first look >= 700 ms after the tap,
+            // past the 500 ms screenshot cache, which still holds the War list)
+            if (!await WaitForDeployScreenAsync(true, instance, logger, cancellationToken))
             {
                 logger.LogWarning($"[{character}] {Name}: no deploy screen after the join button");
                 await BackToWarAsync(instance, logger, cancellationToken);
@@ -330,8 +331,35 @@ namespace Bot.Core.Tasks.Modules
         {
             await SelectFlagAsync(team, instance, logger, cancellationToken);
             await ClickAsync(instance, logger, DeployPoint);
-            await Task.Delay(2500, cancellationToken);
-            return !(await MatchAsync(DeployButtonTemplate, DeployButtonArea, Threshold, instance, logger)).found;
+            // polled instead of a fixed 2.5 s: sent as soon as the deploy screen is gone
+            return await WaitForDeployScreenAsync(false, instance, logger, cancellationToken);
+        }
+
+        /// <summary>
+        /// Waits up to ~3 s for the deploy screen to show (<paramref name="shown"/>) or close. First look after 700 ms (past the
+        /// 500 ms screenshot cache), then every 500 ms. A deploy screen that shows gets 300 ms more to settle before the flag tap.
+        /// </summary>
+        private protected async Task<bool> WaitForDeployScreenAsync(bool shown, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            if (!await PollAsync(async () => (await MatchAsync(DeployButtonTemplate, DeployButtonArea, Threshold, instance, logger)).found == shown, 6, cancellationToken))
+                return false;
+            if (shown) await Task.Delay(300, cancellationToken);
+            return true;
+        }
+
+        /// <summary>
+        /// Checks <paramref name="condition"/> up to <paramref name="looks"/> times after a tap: first after 700 ms (past the 500 ms
+        /// screenshot cache, which still holds the screen from before the tap), then every 500 ms. Replaces a fixed wait with an early exit.
+        /// </summary>
+        private protected static async Task<bool> PollAsync(Func<Task<bool>> condition, int looks, CancellationToken cancellationToken)
+        {
+            await Task.Delay(700, cancellationToken);
+            for (int look = 0; look < looks; look++)
+            {
+                if (look > 0) await Task.Delay(500, cancellationToken);
+                if (await condition()) return true;
+            }
+            return false;
         }
 
         /// <summary>
