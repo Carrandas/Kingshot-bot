@@ -47,6 +47,7 @@ namespace Bot.GUI.ViewModels
         public ICommand StartCastleBattleCommand { get; }
         public ICommand StartBearHuntCommand { get; }
         public ICommand StartVikingCommand { get; }
+        public ICommand StartEternitysReachCommand { get; }
         public ICommand StartKingshotCommand { get; }
         public ICommand RunNewCycleCommand { get; }
         public ICommand AddGearSwapCommand { get; }
@@ -89,6 +90,8 @@ namespace Bot.GUI.ViewModels
             BearHuntStatus.Changed += () => OnUi(RefreshBear);
             StartVikingCommand = new AsyncRelayCommand(_ => StartVikingAsync(), _ => CanStartMode(SelectedAccount?.VikingVengeanceSettings.IsValid));
             VikingStatus.Changed += () => OnUi(RefreshViking);
+            StartEternitysReachCommand = new AsyncRelayCommand(_ => StartEternitysReachAsync(), _ => CanStartMode(SelectedAccount != null));
+            EternitysReachStatus.Changed += () => OnUi(RefreshReach);
             EventCalendar.Changed += () => OnUi(RefreshCalendar);
 
             _cycleService.OnScheduleChanged += () => OnUi(Refresh);
@@ -96,7 +99,7 @@ namespace Bot.GUI.ViewModels
 
             // Relative times ("in 12 min") go stale: redraw twice a minute
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-            timer.Tick += (_, _) => { Refresh(); RefreshBear(); RefreshViking(); RefreshBattle(); };
+            timer.Tick += (_, _) => { Refresh(); RefreshBear(); RefreshViking(); RefreshReach(); RefreshBattle(); };
             timer.Start();
 
             // A config reload refills Accounts with new objects: keep the same instance selected
@@ -121,14 +124,16 @@ namespace Bot.GUI.ViewModels
             set
             {
                 if (_selectedAccount == value) return;
-                if (_selectedAccount != null) { _selectedAccount.Characters.CollectionChanged -= OnCharactersChanged; _selectedAccount.HiddenTasks.CollectionChanged -= OnHiddenTasksChanged; _selectedAccount.CastleBattleSettings.PropertyChanged -= OnBattleSettingsChanged; _selectedAccount.BearHuntSettings.PropertyChanged -= OnBearSettingsChanged; _selectedAccount.VikingVengeanceSettings.PropertyChanged -= OnVikingSettingsChanged; }
+                if (_selectedAccount != null) { _selectedAccount.Characters.CollectionChanged -= OnCharactersChanged; _selectedAccount.HiddenTasks.CollectionChanged -= OnHiddenTasksChanged; _selectedAccount.CastleBattleSettings.PropertyChanged -= OnBattleSettingsChanged; _selectedAccount.BearHuntSettings.PropertyChanged -= OnBearSettingsChanged; _selectedAccount.VikingVengeanceSettings.PropertyChanged -= OnVikingSettingsChanged; _selectedAccount.EternitysReachSettings.PropertyChanged -= OnReachSettingsChanged; }
                 _selectedAccount = value;
-                if (_selectedAccount != null) { _selectedAccount.Characters.CollectionChanged += OnCharactersChanged; _selectedAccount.HiddenTasks.CollectionChanged += OnHiddenTasksChanged; _selectedAccount.CastleBattleSettings.PropertyChanged += OnBattleSettingsChanged; _selectedAccount.BearHuntSettings.PropertyChanged += OnBearSettingsChanged; _selectedAccount.VikingVengeanceSettings.PropertyChanged += OnVikingSettingsChanged; }
+                if (_selectedAccount != null) { _selectedAccount.Characters.CollectionChanged += OnCharactersChanged; _selectedAccount.HiddenTasks.CollectionChanged += OnHiddenTasksChanged; _selectedAccount.CastleBattleSettings.PropertyChanged += OnBattleSettingsChanged; _selectedAccount.BearHuntSettings.PropertyChanged += OnBearSettingsChanged; _selectedAccount.VikingVengeanceSettings.PropertyChanged += OnVikingSettingsChanged; _selectedAccount.EternitysReachSettings.PropertyChanged += OnReachSettingsChanged; }
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BattleSettings));
                 OnPropertyChanged(nameof(BearSettings));
                 OnPropertyChanged(nameof(VikingSettings));
+                OnPropertyChanged(nameof(ReachSettings));
                 RefreshViking();
+                RefreshReach();
                 OnBattleSettingsChanged(null, new PropertyChangedEventArgs(null));
                 OnPropertyChanged(nameof(ShowAccountPicker));
                 RebuildCharacters();
@@ -311,6 +316,79 @@ namespace Bot.GUI.ViewModels
 
         #endregion
 
+        #region Eternity's Reach
+
+        /// <summary>Eternity's Reach settings of the selected instance</summary>
+        public EternitysReachSettings? ReachSettings => _selectedAccount?.EternitysReachSettings;
+
+        private string _reachStatusText = string.Empty;
+        public string ReachStatusText { get => _reachStatusText; private set { if (_reachStatusText != value) { _reachStatusText = value; OnPropertyChanged(); } } }
+
+        private string _nextReachText = string.Empty;
+        public string NextReachText { get => _nextReachText; private set { if (_nextReachText != value) { _nextReachText = value; OnPropertyChanged(); } } }
+
+        // the bot sets the starts from its own thread: handle it on the UI thread
+        private void OnReachSettingsChanged(object? sender, PropertyChangedEventArgs e) => OnUi(() =>
+        {
+            CommandManager.InvalidateRequerySuggested();
+            if (sender != null) _configVM.SaveConfigIfNotApplying();
+            RefreshReach();
+        });
+
+        /// <summary>The button: the selected character (null: the active one)</summary>
+        private async System.Threading.Tasks.Task StartEternitysReachAsync()
+        {
+            if (_selectedAccount == null) return;
+            var run = _main.RunEternitysReachAsync(_selectedAccount, _selectedCharacter?.Entry?.Name);
+            RefreshSoon();
+            await run;
+            Refresh();
+        }
+
+        /// <summary>
+        /// Battles that overlap a known bear or Viking Vengeance (both modes stop the cycle; whichever starts first runs and
+        /// the other waits): pick another slot then
+        /// </summary>
+        private string ReachClashes()
+        {
+            if (_selectedAccount == null || ReachSettings == null) return "";
+            var others = new List<(string Name, DateTime From, DateTime To)>();
+            if (_selectedAccount.BearHuntSettings.NextBearUtc is DateTime bear) others.Add(("the bear", bear.AddMinutes(-15), bear.AddMinutes(35)));
+            var viking = _selectedAccount.VikingVengeanceSettings;
+            if (viking.NextVikingUtc is DateTime v) others.Add(("Viking Vengeance", v - viking.Prep, v + viking.EventLength));
+            var prep = ReachSettings.Prep;
+            var length = ReachSettings.EventLength;
+            var clashes = ReachSettings.Entries
+                .Where(e => e.NextStartUtc != null)
+                .Select(e => (e.Character, Start: e.NextStartUtc!.Value))
+                .SelectMany(e => others
+                    .Where(o => e.Start - prep < o.To && e.Start + length > o.From)
+                    .Select(o => $"{e.Character}'s battle overlaps {o.Name} ({Local(o.From)}): pick another slot"));
+            return string.Join("; ", clashes);
+        }
+
+        /// <summary>Eternity's Reach tab: each character's next battle and, while it runs, its state</summary>
+        private void RefreshReach()
+        {
+            CommandManager.InvalidateRequerySuggested();
+            OnPropertyChanged(nameof(IsBusy));
+            var starts = ReachSettings?.Entries.Where(e => e.NextStartUtc != null).Select(e => (e.Character, Start: e.NextStartUtc!.Value)).Select(e => $"{e.Character} {Local(e.Start)} ({Relative(e.Start)})").ToList();
+            NextReachText = starts is { Count: > 0 }
+                ? $"Next battles: {string.Join(", ", starts)}; the bot starts {ReachSettings!.PrepMinutes} min before"
+                : "Next battles: not known yet (the cycle task signs up and reads the start on the event day)";
+            string clashes = ReachClashes();
+            if (clashes.Length > 0) NextReachText += Environment.NewLine + "⚠ " + clashes;
+            if (!EternitysReachStatus.IsRunning)
+            {
+                ReachStatusText = ReachSettings?.Enabled == true ? "Waiting for the next battle" : "Off: the bot won't sign up or start it by itself";
+                return;
+            }
+            ReachStatusText = $"⛰ {EternitysReachStatus.Character ?? "Active character"}: battle until {Local(EternitysReachStatus.EndsUtc!.Value)} — {EternitysReachStatus.State}";
+            CycleStatus = ReachStatusText;
+        }
+
+        #endregion
+
         /// <summary>Roster names for the first-character choice</summary>
         private void RefreshCharacterNames()
         {
@@ -424,7 +502,7 @@ namespace Bot.GUI.ViewModels
             {
                 var row = new TaskRow(type, TaskTypeToDisplayNameConverter.GetDisplayName(type), _selectedAccount, () => { _configVM.SaveConfigIfNotApplying(); Refresh(); });
                 Tasks.Add(row);
-                (EventCalendar.BarNames.ContainsKey(type) ? EventTasks : DailyTasks).Add(row);
+                (EventCalendar.BarNames.ContainsKey(type) || type == TaskType.EternitysReach ? EventTasks : DailyTasks).Add(row);
             }
             RefreshCalendar();
             Refresh();
@@ -549,6 +627,7 @@ namespace Bot.GUI.ViewModels
             if (CastleBattleStatus.EndsUtc is DateTime battleEnds) return $"Castle Battle running until {Local(battleEnds)}";
             if (BearHuntStatus.IsRunning) return BuildBearStatus();
             if (VikingStatus.IsRunning) return VikingStatusText;
+            if (EternitysReachStatus.IsRunning) return ReachStatusText;
             if (_singleRunActive) return SingleRunText;
             if (cycleRunning) return $"Cycle {_cycleService.CurrentCycle} running{runningText}";
             return BuildWaitingStatus(min, max, nextCycle);

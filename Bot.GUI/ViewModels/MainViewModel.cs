@@ -186,6 +186,8 @@ namespace Bot.GUI.ViewModels
                 catch (Exception ex) { _logger.LogError($"Viking Vengeance schedule check failed: {ex}"); }
                 try { await CheckCastleScheduleAsync(); }
                 catch (Exception ex) { _logger.LogError($"Castle Battle schedule check failed: {ex}"); }
+                try { await CheckEternitysReachScheduleAsync(); }
+                catch (Exception ex) { _logger.LogError($"Eternity's Reach schedule check failed: {ex}"); }
             };
             bearTimer.Start();
         }
@@ -512,6 +514,45 @@ namespace Bot.GUI.ViewModels
             await RunVikingVengeanceAsync(due.Account, due.StartUtc);
         }
 
+        /// <summary>
+        /// Eternity's Reach mode: stops the cycle, then one long pass on the character: marches home, auto-join off, join at
+        /// the start and play until the end. A schedule that was running starts again afterwards. <paramref name="character"/>
+        /// null: the active one. <paramref name="startUtc"/> null: its saved start while due, else its slot today, else now.
+        /// </summary>
+        public async Task RunEternitysReachAsync(AccountSettings account, string? character = null, DateTime? startUtc = null)
+        {
+            if (_modes.IsBusy) return;
+            var settings = account.EternitysReachSettings;
+            var start = EternitysReachMode.ResolveStart(settings, character, startUtc, DateTime.UtcNow);
+            await _modes.RunAsync("Eternity's Reach", "⛰",
+                begin: () =>
+                {
+                    _logger.LogInfo($"⛰ Eternity's Reach started{(character != null ? $" on {character}" : "")}: battle at {start.ToLocalTime():HH:mm} ({start:HH:mm} UTC)", category: LogCategories.UserAction);
+                    EternitysReachMode.Begin(account, character, start);
+                },
+                body: async token =>
+                {
+                    var result = await _cycleService.RunSingleTaskAsync(account, TaskType.EternitysReach, character, token);
+                    token.ThrowIfCancellationRequested();
+                    if (!result.Success) _logger.LogWarning($"⛰ Eternity's Reach pass failed: {result.Message}");
+                    if (_currentConfig?.CycleManagement.ShutdownEmulatorsAfterCycle != false) await _cycleService.ShutdownInstanceAfterModeAsync(account);
+                },
+                end: async () =>
+                {
+                    EternitysReachMode.End(settings, character, DateTime.UtcNow);
+                    await ConfigVM.SaveConfigIfNotApplyingAsync();
+                });
+        }
+
+        /// <summary>Eternity's Reach on: start the mode once a character's prep time has come (a mode already running wins)</summary>
+        private async Task CheckEternitysReachScheduleAsync()
+        {
+            if (_modes.IsBusy) return;
+            var due = EternitysReachMode.FindDue(ConfigVM.Accounts, DateTime.UtcNow);
+            if (due.Account == null) return;
+            await RunEternitysReachAsync(due.Account, due.Character, due.StartUtc);
+        }
+
         /// <summary>Castle Battle on: start the mode once a known battle's prep time has come (a mode already running wins)</summary>
         private async Task CheckCastleScheduleAsync()
         {
@@ -620,13 +661,13 @@ namespace Bot.GUI.ViewModels
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
 
-        /// <summary>Command line switches for unattended runs: --schedule / --cycle (continue the countdown) / --new-cycle / --once, --castle-battle, --bear-hunt, --viking, --task, --launch. Only the first one that applies runs.</summary>
+        /// <summary>Command line switches for unattended runs: --schedule / --cycle (continue the countdown) / --new-cycle / --once, --castle-battle, --bear-hunt, --viking, --eternitys-reach, --task, --launch. Only the first one that applies runs.</summary>
         private void AutoLaunchFromCommandLine(BotConfig config)
         {
             if (_autoLaunchDone) return;
 
             var args = Environment.GetCommandLineArgs();
-            _autoLaunchDone = TryAutoStartCycle(args) || TryAutoCastleBattle(args, config) || TryAutoBearHunt(args, config) || TryAutoViking(args, config) || TryAutoRunTask(args, config) || TryAutoLaunchInstances(args);
+            _autoLaunchDone = TryAutoStartCycle(args) || TryAutoCastleBattle(args, config) || TryAutoBearHunt(args, config) || TryAutoViking(args, config) || TryAutoEternitysReach(args, config) || TryAutoRunTask(args, config) || TryAutoLaunchInstances(args);
         }
 
         // "--schedule" (or the older "--cycle") presses Run on schedule (continues the countdown), "--new-cycle" starts a cycle at once, "--once" presses Run once
@@ -709,6 +750,23 @@ namespace Bot.GUI.ViewModels
                 : vikingAccount.Characters.FirstOrDefault(c => CharacterRoster.SameName(c.Name, characterArg))?.Name ?? characterArg;
             _logger.LogInfo($"Auto-starting Viking Vengeance{(character != null ? $" on {character} only" : "")} (--viking)");
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () => await RunVikingVengeanceAsync(vikingAccount, null, character));
+            return true;
+        }
+
+        // "--eternitys-reach [--character <name>]" presses Eternity's Reach on the first instance: the character's saved start
+        // while due, else its slot today, else now (a test)
+        private bool TryAutoEternitysReach(string[] args, BotConfig config)
+        {
+            if (!HasArg(args, "--eternitys-reach") || config.Accounts.FirstOrDefault() is not AccountSettings reachAccount)
+            {
+                return false;
+            }
+
+            var characterArg = ArgValue(args, "--character");
+            var character = characterArg == null ? null
+                : reachAccount.Characters.FirstOrDefault(c => CharacterRoster.SameName(c.Name, characterArg))?.Name ?? characterArg;
+            _logger.LogInfo($"Auto-starting Eternity's Reach{(character != null ? $" on {character}" : "")} (--eternitys-reach)");
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () => await RunEternitysReachAsync(reachAccount, character));
             return true;
         }
 

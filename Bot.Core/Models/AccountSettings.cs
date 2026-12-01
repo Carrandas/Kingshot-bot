@@ -49,7 +49,8 @@ namespace Bot.Core.Models
         VikingVengeance, // not in the cycle: the Viking Vengeance mode runs it (reinforce online members)
         AlchemyJunction, // timed event: claim brews, play the Brew Workshop minigame
         GovernorDuel,    // timed event on the Events screen: the day's 10 challenges, then the milestone chest
-        ChampionsWay     // 3-day event: 10 own rallies on the Elite Rebel once per event, then the kill chests
+        ChampionsWay,    // 3-day event: 10 own rallies on the Elite Rebel once per event, then the kill chests
+        EternitysReach   // in the cycle: signs up for the character's slot and reads the start; the Eternity's Reach mode plays the battle
     }
 
     public class AccountSettings : INotifyPropertyChanged
@@ -77,6 +78,7 @@ namespace Bot.Core.Models
             CastleBattleSettings = new CastleBattleSettings();
             BearHuntSettings = new BearHuntSettings();
             VikingVengeanceSettings = new VikingVengeanceSettings();
+            EternitysReachSettings = new EternitysReachSettings();
 
             // Subscribe to nested settings PropertyChanged events to propagate changes
             TroopTrainingSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"TroopTrainingSettings.{e.PropertyName}");
@@ -208,6 +210,9 @@ namespace Bot.Core.Models
 
         [JsonPropertyName("vikingVengeanceSettings")]
         public VikingVengeanceSettings VikingVengeanceSettings { get; set; }
+
+        [JsonPropertyName("eternitysReachSettings")]
+        public EternitysReachSettings EternitysReachSettings { get; set; }
 
         private bool _doNotShutdown = false;
         [JsonPropertyName("doNotShutdown")]

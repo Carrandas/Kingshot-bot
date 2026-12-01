@@ -55,6 +55,7 @@ namespace Bot.GUI.Converters
             { TaskType.CastleBattle, "Castle Battle" },
             { TaskType.BearHunt, "Read events" },   // reads the Task List: the next bear and Viking Vengeance (the Bear Hunt tab runs the bear)
             { TaskType.VikingVengeance, "Viking Vengeance" },
+            { TaskType.EternitysReach, "Eternity's Reach" },
             { TaskType.CollectOnlineRewards, "Collect Online Rewards" },
             { TaskType.Journey, "Journey" },
             { TaskType.TruegoldCrucible, "Truegold Crucible" },

@@ -654,6 +654,57 @@
                     </StackPanel>
                 </Border>
             </TabItem>
+            <!-- Eternity's Reach: the switch, each character's slot, the next battles -->
+            <TabItem Header="Eternity's Reach">
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <Button Content="⛰  Eternity's Reach" Background="#FF8D6E63" Style="{StaticResource ActionButton}"
+                                HorizontalAlignment="Left" Margin="0,0,0,12"
+                                Command="{Binding StartEternitysReachCommand}"
+                                ToolTip="Stop the cycle and play it now on the selected character: its saved battle while due, else its slot today"/>
+                        <CheckBox IsChecked="{Binding ReachSettings.Enabled}" Margin="0,0,0,8"
+                                  ToolTip="The cycle task signs each character up for its slot and reads the start; the bot then starts by itself before each battle">
+                            <TextBlock Text="Eternity's Reach on" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
+                        </CheckBox>
+                        <TextBlock Text="{Binding ReachStatusText}" Foreground="White" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <TextBlock Text="{Binding NextReachText}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,14"/>
+
+                        <StackPanel DataContext="{Binding ReachSettings}">
+                            <StackPanel.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#FFCCCCCC"/>
+                                    <Setter Property="FontSize" Value="12"/>
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="0,0,6,0"/>
+                                </Style>
+                                <Style TargetType="TextBox">
+                                    <Setter Property="Width" Value="44"/>
+                                    <Setter Property="Height" Value="26"/>
+                                    <Setter Property="Margin" Value="0,0,14,0"/>
+                                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                </Style>
+                            </StackPanel.Resources>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock Text="Slots (UTC)"/>
+                                <TextBox Width="260" HorizontalContentAlignment="Left" Text="{Binding SlotsText, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip="Per character, e.g. llsa=14:00, Asli=18:00. The game's slots: 03:00, 05:00, 11:00, 14:00, 16:00, 18:00. Registration closes 10 min before"/>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock Text="Start (min before)"/>
+                                <TextBox Text="{Binding PrepMinutes, UpdateSourceTrigger=PropertyChanged}"/>
+                                <TextBlock Text="Lasts (min)"/>
+                                <TextBox Text="{Binding EventMinutes, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11"
+                                       Text="Beta: on the event day the cycle task signs each character up for its slot and reads the countdown. Before a battle the bot calls that character's marches home, stops auto-join, joins at the start, hunts Lv. 1-2 Cesares Soldiers and buys the Frontier Skills (right, right, left, left, right), then the cycle continues."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </TabItem>
             </TabControl>
         </Grid>
     </Grid>
