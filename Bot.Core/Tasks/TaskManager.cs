@@ -100,6 +100,7 @@ namespace Bot.Core.Tasks
             tasks[TaskType.BearHunt] = new BearHuntTask();
             tasks[TaskType.VikingVengeance] = new VikingVengeanceTask();
             tasks[TaskType.EternitysReach] = new EternitysReachTask();
+            tasks[TaskType.BlizzardBrawl] = new BlizzardBrawlTask();
             return tasks;
         }
 
@@ -803,6 +804,7 @@ namespace Bot.Core.Tasks
             { TaskType.BearHunt, 28 },         // "Read events": the cycle only reads the Task List (next bear, Viking Vengeance); the modes run the passes
             { TaskType.VikingVengeance, 29 },  // never in a cycle list (the Viking Vengeance mode runs it)
             { TaskType.EternitysReach, 27 },   // the cycle signs up and reads the start; the Eternity's Reach mode plays the battle
+            { TaskType.BlizzardBrawl, 28 },    // the cycle reads the attempts and claims the rewards; the Blizzard Brawl mode plays the matches
             { TaskType.ChangeAccount, 999 }    // ChangeAccount should always run last
         };
 

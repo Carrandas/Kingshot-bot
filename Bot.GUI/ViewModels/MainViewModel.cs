@@ -188,6 +188,8 @@ namespace Bot.GUI.ViewModels
                 catch (Exception ex) { _logger.LogError($"Castle Battle schedule check failed: {ex}"); }
                 try { await CheckEternitysReachScheduleAsync(); }
                 catch (Exception ex) { _logger.LogError($"Eternity's Reach schedule check failed: {ex}"); }
+                try { await CheckBlizzardBrawlScheduleAsync(); }
+                catch (Exception ex) { _logger.LogError($"Blizzard Brawl schedule check failed: {ex}"); }
             };
             bearTimer.Start();
         }
@@ -553,6 +555,44 @@ namespace Bot.GUI.ViewModels
             await RunEternitysReachAsync(due.Account, due.Character, due.StartUtc);
         }
 
+        /// <summary>
+        /// Blizzard Brawl mode: stops the cycle, then plays up to the set number of matches on each ticked character while
+        /// the matchmaking window lasts; a schedule that was running starts again afterwards. <paramref name="windowStartUtc"/>
+        /// null: started by hand (the window open now, else now).
+        /// </summary>
+        public async Task RunBlizzardBrawlAsync(AccountSettings account, DateTime? windowStartUtc = null, string? onlyCharacter = null)
+        {
+            if (_modes.IsBusy) return;
+            var now = DateTime.UtcNow;
+            var window = windowStartUtc ?? BlizzardBrawlSchedule.WindowStart(now) ?? now;
+            await _modes.RunAsync("Blizzard Brawl", "❄",
+                begin: () =>
+                {
+                    _logger.LogInfo($"❄ Blizzard Brawl started{(onlyCharacter != null ? $" on {onlyCharacter}" : "")}: window until {(window + BlizzardBrawlSchedule.SlotLength).ToLocalTime():HH:mm}", category: LogCategories.UserAction);
+                    BlizzardBrawlMode.Begin(window);
+                },
+                body: async token =>
+                {
+                    await BlizzardBrawlMode.RunAsync(account, onlyCharacter,
+                        (name, t) => _cycleService.RunSingleTaskAsync(account, TaskType.BlizzardBrawl, name, t), _logger, token);
+                    if (_currentConfig?.CycleManagement.ShutdownEmulatorsAfterCycle != false) await _cycleService.ShutdownInstanceAfterModeAsync(account);
+                },
+                end: async () =>
+                {
+                    BlizzardBrawlMode.End();
+                    await ConfigVM.SaveConfigIfNotApplyingAsync();
+                });
+        }
+
+        /// <summary>Blizzard Brawl on: start the mode at a picked matchmaking window while the event runs (a mode already running wins)</summary>
+        private async Task CheckBlizzardBrawlScheduleAsync()
+        {
+            if (_modes.IsBusy) return;
+            var due = BlizzardBrawlMode.FindDue(ConfigVM.Accounts, DateTime.UtcNow);
+            if (due.Account == null) return;
+            await RunBlizzardBrawlAsync(due.Account, due.WindowStartUtc);
+        }
+
         /// <summary>Castle Battle on: start the mode once a known battle's prep time has come (a mode already running wins)</summary>
         private async Task CheckCastleScheduleAsync()
         {
@@ -667,7 +707,7 @@ namespace Bot.GUI.ViewModels
             if (_autoLaunchDone) return;
 
             var args = Environment.GetCommandLineArgs();
-            _autoLaunchDone = TryAutoStartCycle(args) || TryAutoCastleBattle(args, config) || TryAutoBearHunt(args, config) || TryAutoViking(args, config) || TryAutoEternitysReach(args, config) || TryAutoRunTask(args, config) || TryAutoLaunchInstances(args);
+            _autoLaunchDone = TryAutoStartCycle(args) || TryAutoCastleBattle(args, config) || TryAutoBearHunt(args, config) || TryAutoViking(args, config) || TryAutoEternitysReach(args, config) || TryAutoBlizzardBrawl(args, config) || TryAutoRunTask(args, config) || TryAutoLaunchInstances(args);
         }
 
         // "--schedule" (or the older "--cycle") presses Run on schedule (continues the countdown), "--new-cycle" starts a cycle at once, "--once" presses Run once
@@ -767,6 +807,22 @@ namespace Bot.GUI.ViewModels
                 : reachAccount.Characters.FirstOrDefault(c => CharacterRoster.SameName(c.Name, characterArg))?.Name ?? characterArg;
             _logger.LogInfo($"Auto-starting Eternity's Reach{(character != null ? $" on {character}" : "")} (--eternitys-reach)");
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () => await RunEternitysReachAsync(reachAccount, character));
+            return true;
+        }
+
+        // "--blizzard-brawl [--character <name>]" presses Blizzard Brawl on the first instance (matches while a window is open)
+        private bool TryAutoBlizzardBrawl(string[] args, BotConfig config)
+        {
+            if (!HasArg(args, "--blizzard-brawl") || config.Accounts.FirstOrDefault() is not AccountSettings brawlAccount)
+            {
+                return false;
+            }
+
+            var characterArg = ArgValue(args, "--character");
+            var character = characterArg == null ? null
+                : brawlAccount.Characters.FirstOrDefault(c => CharacterRoster.SameName(c.Name, characterArg))?.Name ?? characterArg;
+            _logger.LogInfo($"Auto-starting Blizzard Brawl{(character != null ? $" on {character}" : "")} (--blizzard-brawl)");
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () => await RunBlizzardBrawlAsync(brawlAccount, null, character));
             return true;
         }
 

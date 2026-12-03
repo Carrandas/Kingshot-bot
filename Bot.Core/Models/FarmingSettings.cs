@@ -14,33 +14,29 @@ namespace Bot.Core.Models
         public int MaxFarmingMarches { get; set; } = 0;
 
         /// <summary>
-        /// Static cache to track marches sent per instance to persist across task runs.
-        /// Key: InstanceNumber, Value: Number of marches sent in current session
+        /// Marches sent per instance and character in the current session (until the instance shuts down after the cycle).
+        /// Per character: both characters of a login farm in the same cycle, and a count per instance alone left the second
+        /// one at "4/4 already sent" (2026-12-03: llsa and Asli took turns not farming).
         /// </summary>
-        private static readonly ConcurrentDictionary<int, int> _marchesSentCache = new();
+        private static readonly ConcurrentDictionary<(int Instance, string Character), int> _marchesSentCache = new();
 
-        /// <summary>
-        /// Get the number of marches already sent for this instance in the current session.
-        /// </summary>
-        public static int GetMarchesSent(int instanceNumber)
-        {
-            return _marchesSentCache.GetOrAdd(instanceNumber, 0);
-        }
+        private static (int, string) Key(int instanceNumber) =>
+            (instanceNumber, Services.CharacterRoster.NormalizeKey(Services.CharacterRoster.GetActiveName(instanceNumber) ?? string.Empty));
 
-        /// <summary>
-        /// Increment the march count for the specified instance.
-        /// </summary>
-        public static void IncrementMarchesSent(int instanceNumber)
-        {
-            _marchesSentCache.AddOrUpdate(instanceNumber, 1, (key, value) => value + 1);
-        }
+        /// <summary>Marches already sent by the instance's active character in the current session</summary>
+        public static int GetMarchesSent(int instanceNumber) => _marchesSentCache.GetOrAdd(Key(instanceNumber), 0);
 
-        /// <summary>
-        /// Reset the march count for the specified instance (called when instance shuts down).
-        /// </summary>
+        /// <summary>One more march sent by the instance's active character</summary>
+        public static void IncrementMarchesSent(int instanceNumber) =>
+            _marchesSentCache.AddOrUpdate(Key(instanceNumber), 1, (_, value) => value + 1);
+
+        /// <summary>Forgets the counts of every character on the instance (called when the instance shuts down)</summary>
         public static void ResetMarchesSent(int instanceNumber)
         {
-            _marchesSentCache.TryRemove(instanceNumber, out _);
+            foreach (var key in _marchesSentCache.Keys)
+            {
+                if (key.Instance == instanceNumber) _marchesSentCache.TryRemove(key, out _);
+            }
         }
 
         /// <summary>

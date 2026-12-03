@@ -48,6 +48,7 @@ namespace Bot.GUI.ViewModels
         public ICommand StartBearHuntCommand { get; }
         public ICommand StartVikingCommand { get; }
         public ICommand StartEternitysReachCommand { get; }
+        public ICommand StartBlizzardBrawlCommand { get; }
         public ICommand StartKingshotCommand { get; }
         public ICommand RunNewCycleCommand { get; }
         public ICommand AddGearSwapCommand { get; }
@@ -92,6 +93,8 @@ namespace Bot.GUI.ViewModels
             VikingStatus.Changed += () => OnUi(RefreshViking);
             StartEternitysReachCommand = new AsyncRelayCommand(_ => StartEternitysReachAsync(), _ => CanStartMode(SelectedAccount != null));
             EternitysReachStatus.Changed += () => OnUi(RefreshReach);
+            StartBlizzardBrawlCommand = new AsyncRelayCommand(_ => StartBlizzardBrawlAsync(), _ => CanStartMode(SelectedAccount != null));
+            BlizzardBrawlStatus.Changed += () => OnUi(RefreshBrawl);
             EventCalendar.Changed += () => OnUi(RefreshCalendar);
 
             _cycleService.OnScheduleChanged += () => OnUi(Refresh);
@@ -99,7 +102,7 @@ namespace Bot.GUI.ViewModels
 
             // Relative times ("in 12 min") go stale: redraw twice a minute
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-            timer.Tick += (_, _) => { Refresh(); RefreshBear(); RefreshViking(); RefreshReach(); RefreshBattle(); };
+            timer.Tick += (_, _) => { Refresh(); RefreshBear(); RefreshViking(); RefreshReach(); RefreshBrawl(); RefreshBattle(); };
             timer.Start();
 
             // A config reload refills Accounts with new objects: keep the same instance selected
@@ -124,16 +127,18 @@ namespace Bot.GUI.ViewModels
             set
             {
                 if (_selectedAccount == value) return;
-                if (_selectedAccount != null) { _selectedAccount.Characters.CollectionChanged -= OnCharactersChanged; _selectedAccount.HiddenTasks.CollectionChanged -= OnHiddenTasksChanged; _selectedAccount.CastleBattleSettings.PropertyChanged -= OnBattleSettingsChanged; _selectedAccount.BearHuntSettings.PropertyChanged -= OnBearSettingsChanged; _selectedAccount.VikingVengeanceSettings.PropertyChanged -= OnVikingSettingsChanged; _selectedAccount.EternitysReachSettings.PropertyChanged -= OnReachSettingsChanged; }
+                if (_selectedAccount != null) { _selectedAccount.Characters.CollectionChanged -= OnCharactersChanged; _selectedAccount.HiddenTasks.CollectionChanged -= OnHiddenTasksChanged; _selectedAccount.CastleBattleSettings.PropertyChanged -= OnBattleSettingsChanged; _selectedAccount.BearHuntSettings.PropertyChanged -= OnBearSettingsChanged; _selectedAccount.VikingVengeanceSettings.PropertyChanged -= OnVikingSettingsChanged; _selectedAccount.EternitysReachSettings.PropertyChanged -= OnReachSettingsChanged; _selectedAccount.BlizzardBrawlSettings.PropertyChanged -= OnBrawlSettingsChanged; }
                 _selectedAccount = value;
-                if (_selectedAccount != null) { _selectedAccount.Characters.CollectionChanged += OnCharactersChanged; _selectedAccount.HiddenTasks.CollectionChanged += OnHiddenTasksChanged; _selectedAccount.CastleBattleSettings.PropertyChanged += OnBattleSettingsChanged; _selectedAccount.BearHuntSettings.PropertyChanged += OnBearSettingsChanged; _selectedAccount.VikingVengeanceSettings.PropertyChanged += OnVikingSettingsChanged; _selectedAccount.EternitysReachSettings.PropertyChanged += OnReachSettingsChanged; }
+                if (_selectedAccount != null) { _selectedAccount.Characters.CollectionChanged += OnCharactersChanged; _selectedAccount.HiddenTasks.CollectionChanged += OnHiddenTasksChanged; _selectedAccount.CastleBattleSettings.PropertyChanged += OnBattleSettingsChanged; _selectedAccount.BearHuntSettings.PropertyChanged += OnBearSettingsChanged; _selectedAccount.VikingVengeanceSettings.PropertyChanged += OnVikingSettingsChanged; _selectedAccount.EternitysReachSettings.PropertyChanged += OnReachSettingsChanged; _selectedAccount.BlizzardBrawlSettings.PropertyChanged += OnBrawlSettingsChanged; }
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BattleSettings));
                 OnPropertyChanged(nameof(BearSettings));
                 OnPropertyChanged(nameof(VikingSettings));
                 OnPropertyChanged(nameof(ReachSettings));
+                OnPropertyChanged(nameof(BrawlSettings));
                 RefreshViking();
                 RefreshReach();
+                RefreshBrawl();
                 OnBattleSettingsChanged(null, new PropertyChangedEventArgs(null));
                 OnPropertyChanged(nameof(ShowAccountPicker));
                 RebuildCharacters();
@@ -312,6 +317,55 @@ namespace Bot.GUI.ViewModels
             var states = string.Join(" · ", VikingStatus.States().Select(s => $"{s.Character}: {s.State}"));
             VikingStatusText = $"⚔ Running until {Local(VikingStatus.EndsUtc!.Value)} ({VikingStatus.Phase}){(states.Length > 0 ? " — " + states : "")}";
             CycleStatus = VikingStatusText;
+        }
+
+        #endregion
+
+        #region Blizzard Brawl
+
+        /// <summary>Blizzard Brawl settings of the selected instance</summary>
+        public BlizzardBrawlSettings? BrawlSettings => _selectedAccount?.BlizzardBrawlSettings;
+
+        private string _brawlStatusText = string.Empty;
+        public string BrawlStatusText { get => _brawlStatusText; private set { if (_brawlStatusText != value) { _brawlStatusText = value; OnPropertyChanged(); } } }
+
+        private string _nextBrawlText = string.Empty;
+        public string NextBrawlText { get => _nextBrawlText; private set { if (_nextBrawlText != value) { _nextBrawlText = value; OnPropertyChanged(); } } }
+
+        // the bot saves the attempts from its own thread: handle it on the UI thread
+        private void OnBrawlSettingsChanged(object? sender, PropertyChangedEventArgs e) => OnUi(() =>
+        {
+            CommandManager.InvalidateRequerySuggested();
+            if (sender != null) _configVM.SaveConfigIfNotApplying();
+            RefreshBrawl();
+        });
+
+        /// <summary>The button: the selected character, else every ticked one</summary>
+        private async System.Threading.Tasks.Task StartBlizzardBrawlAsync()
+        {
+            if (_selectedAccount == null) return;
+            var run = _main.RunBlizzardBrawlAsync(_selectedAccount, null, _selectedCharacter?.Entry?.Name);
+            RefreshSoon();
+            await run;
+            Refresh();
+        }
+
+        /// <summary>Blizzard Brawl tab: the attempts each character has left, the next window and, while it runs, its state</summary>
+        private void RefreshBrawl()
+        {
+            var now = DateTime.UtcNow;
+            var settings = BrawlSettings;
+            var attempts = settings?.Entries.Where(e => e.AttemptsLeft != null && e.ReadUtc > now.AddDays(-3)).Select(e => $"{e.Character} {e.AttemptsLeft}").ToList();
+            var next = settings == null ? (DateTime?)null : BlizzardBrawlSchedule.NextPickedQueueUtc(settings.Windows, now);
+            NextBrawlText = (next != null ? $"Next window: {Local(next.Value)} ({Relative(next.Value)})" : "No window picked")
+                + (attempts is { Count: > 0 } ? $"; attempts left: {string.Join(", ", attempts)}" : "");
+            if (!BlizzardBrawlStatus.IsRunning)
+            {
+                BrawlStatusText = settings?.Enabled == true ? "Waiting for the next window (while the event is on the calendar)" : "Off: the bot won't start it by itself";
+                return;
+            }
+            BrawlStatusText = $"❄ {BlizzardBrawlStatus.Character ?? "Active character"}: window until {Local(BlizzardBrawlStatus.WindowEndsUtc!.Value)} — {BlizzardBrawlStatus.State}";
+            CycleStatus = BrawlStatusText;
         }
 
         #endregion
@@ -628,6 +682,7 @@ namespace Bot.GUI.ViewModels
             if (BearHuntStatus.IsRunning) return BuildBearStatus();
             if (VikingStatus.IsRunning) return VikingStatusText;
             if (EternitysReachStatus.IsRunning) return ReachStatusText;
+            if (BlizzardBrawlStatus.IsRunning) return BrawlStatusText;
             if (_singleRunActive) return SingleRunText;
             if (cycleRunning) return $"Cycle {_cycleService.CurrentCycle} running{runningText}";
             return BuildWaitingStatus(min, max, nextCycle);

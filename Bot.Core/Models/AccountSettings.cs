@@ -50,7 +50,8 @@ namespace Bot.Core.Models
         AlchemyJunction, // timed event: claim brews, play the Brew Workshop minigame
         GovernorDuel,    // timed event on the Events screen: the day's 10 challenges, then the milestone chest
         ChampionsWay,    // 3-day event: 10 own rallies on the Elite Rebel once per event, then the kill chests
-        EternitysReach   // in the cycle: signs up for the character's slot and reads the start; the Eternity's Reach mode plays the battle
+        EternitysReach,  // in the cycle: signs up for the character's slot and reads the start; the Eternity's Reach mode plays the battle
+        BlizzardBrawl    // in the cycle: reads the attempts and claims the rewards once a day; the Blizzard Brawl mode plays the matches
     }
 
     public class AccountSettings : INotifyPropertyChanged
@@ -79,6 +80,7 @@ namespace Bot.Core.Models
             BearHuntSettings = new BearHuntSettings();
             VikingVengeanceSettings = new VikingVengeanceSettings();
             EternitysReachSettings = new EternitysReachSettings();
+            BlizzardBrawlSettings = new BlizzardBrawlSettings();
 
             // Subscribe to nested settings PropertyChanged events to propagate changes
             TroopTrainingSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"TroopTrainingSettings.{e.PropertyName}");
@@ -213,6 +215,9 @@ namespace Bot.Core.Models
 
         [JsonPropertyName("eternitysReachSettings")]
         public EternitysReachSettings EternitysReachSettings { get; set; }
+
+        [JsonPropertyName("blizzardBrawlSettings")]
+        public BlizzardBrawlSettings BlizzardBrawlSettings { get; set; }
 
         private bool _doNotShutdown = false;
         [JsonPropertyName("doNotShutdown")]

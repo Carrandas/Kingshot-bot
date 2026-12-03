@@ -705,6 +705,53 @@
                     </StackPanel>
                 </Border>
             </TabItem>
+            <!-- Blizzard Brawl: the switch, the windows to play, matches per window -->
+            <TabItem Header="Blizzard Brawl">
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <Button Content="❄  Blizzard Brawl" Background="#FF5C8DB8" Style="{StaticResource ActionButton}"
+                                HorizontalAlignment="Left" Margin="0,0,0,12"
+                                Command="{Binding StartBlizzardBrawlCommand}"
+                                ToolTip="Stop the cycle and play matches now (needs an open matchmaking window) on the selected character, or on every ticked character when none is selected"/>
+                        <CheckBox IsChecked="{Binding BrawlSettings.Enabled}" Margin="0,0,0,8"
+                                  ToolTip="The bot starts by itself at the picked matchmaking windows while the event runs">
+                            <TextBlock Text="Blizzard Brawl on" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
+                        </CheckBox>
+                        <TextBlock Text="{Binding BrawlStatusText}" Foreground="White" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <TextBlock Text="{Binding NextBrawlText}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,14"/>
+
+                        <StackPanel DataContext="{Binding BrawlSettings}">
+                            <StackPanel.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#FFCCCCCC"/>
+                                    <Setter Property="FontSize" Value="12"/>
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="0,0,6,0"/>
+                                </Style>
+                                <Style TargetType="TextBox">
+                                    <Setter Property="Width" Value="44"/>
+                                    <Setter Property="Height" Value="26"/>
+                                    <Setter Property="Margin" Value="0,0,14,0"/>
+                                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                </Style>
+                            </StackPanel.Resources>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock Text="Windows (UTC)"/>
+                                <TextBox Width="200" HorizontalContentAlignment="Left" Text="{Binding WindowsText, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip="The matchmaking windows to play, e.g. 14:00, 19:00. The game's windows: 02:00, 09:00, 14:00, 19:00 (2 h each)"/>
+                                <TextBlock Text="Matches per window"/>
+                                <TextBox Text="{Binding MatchesPerWindow, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Per character; 6 attempts per event"/>
+                            </StackPanel>
+
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11"
+                                       Text="Beta: at a picked window the bot stops the cycle and plays Same-Gen matches on each ticked character (crates, airdrops and their items, a Forward Camp) until its attempts are used or the window closes, claims the event rewards, then the cycle continues."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </TabItem>
             </TabControl>
         </Grid>
     </Grid>
