@@ -46,6 +46,31 @@ namespace Bot.Core.IntegrationTests
         public void HoldARally(string screenshot, bool present) =>
             Assert.That(Found(screenshot, BearHuntTask.HoldRallyTemplate, BearHuntTask.HoldRallyArea, BearHuntTask.BearThreshold), Is.EqualTo(present));
 
+        /// <summary>The War list scroll stops at the end of the list (same rows) and goes on when the rows moved</summary>
+        [Test]
+        public void WarList_SameListOnlyWhenTheRowsDidNotMove()
+        {
+            var a = Fixtures.Load("bearhunt-war-bear-row.png");
+            var b = Fixtures.Load("bearhunt-war-troops.png");
+            Assert.Multiple(() =>
+            {
+                Assert.That(RallyTaskBase.SameList(a, a), Is.True);
+                Assert.That(RallyTaskBase.SameList(a, b), Is.False);
+                Assert.That(RallyTaskBase.SameList(a, Scrolled(a, 300)), Is.False, "a 300 px scroll");
+            });
+        }
+
+        /// <summary>The screenshot with its content moved up by <paramref name="dy"/> px, as after a list drag</summary>
+        private static byte[] Scrolled(byte[] png, int dy)
+        {
+            using var image = OpenCvSharp.Cv2.ImDecode(png, OpenCvSharp.ImreadModes.Color);
+            using var moved = image.Clone();
+            using (var src = new OpenCvSharp.Mat(image, new OpenCvSharp.Rect(0, dy, image.Width, image.Height - dy)))
+            using (var dst = new OpenCvSharp.Mat(moved, new OpenCvSharp.Rect(0, 0, image.Width, image.Height - dy)))
+                src.CopyTo(dst);
+            return moved.ImEncode(".png");
+        }
+
         /// <summary>A War row joined during the bear: its green "+" and "Lv. 1 Raging Bear" under the members</summary>
         [Test]
         public void WarRow_TargetsTheBear()

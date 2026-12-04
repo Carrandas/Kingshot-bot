@@ -40,7 +40,11 @@ namespace Bot.Core.Tasks.Modules
         protected static readonly System.Drawing.Point DeployPoint = new System.Drawing.Point(548, 1215);
 
         internal const double Threshold = 0.85;      // screen elements 1.00 present, <= 0.66 elsewhere
-        private const int MaxScrolls = 3;
+        // a cap only: the scroll stops at the end of the list (2026-12-04: 3 scrolls of 300 px, under a row's ~400 px each,
+        // gave up after two full rallies while joinable ones were further down)
+        private const int MaxScrolls = 15;
+        // the list area (rows left of the "+" column); between rows the timers and troop counts tick, a moved list differs a lot
+        private static readonly Rect ListArea = new Rect(0, 150, 560, 1000);
         // slow, short drags: a fast swipe flings the list past rows unjudged
         private static readonly System.Drawing.Point ListScrollFrom = new System.Drawing.Point(360, 950);
         private static readonly System.Drawing.Point ListScrollTo = new System.Drawing.Point(360, 650);
@@ -226,37 +230,49 @@ namespace Bot.Core.Tasks.Modules
 
         /// <summary>
         /// Join buttons on screen, minus the rows at <paramref name="skipped"/> (screen y of "+"s already tried or passed over);
-        /// when none are left, scrolls the list down slowly (full rallies show a grey "+") a few times. A scroll clears
+        /// when none are left, scrolls the list down slowly (full rallies show a grey "+") until it stops moving. A scroll clears
         /// <paramref name="skipped"/>: the rows moved, so those positions now hold other rallies (2026-11-10: a fresh rally's "+"
         /// landed near a joined one's old spot after the scroll and the joins stopped at 2).
         /// </summary>
         private protected async Task<List<JoinButton>> FindJoinButtonsWithScrollAsync(int instance, LogService logger, CancellationToken cancellationToken, List<int>? skipped = null)
         {
-            var buttons = NotSkipped(await FindJoinButtonsAsync(instance, logger), skipped);
+            var screenshot = await TakeScreenshotAsync(instance, logger);
+            var buttons = NotSkipped(FindJoinButtons(screenshot), skipped);
             int scrolls = 0;
-            while (buttons.Count == 0 && scrolls++ < MaxScrolls)
+            while (buttons.Count == 0 && screenshot != null && scrolls++ < MaxScrolls)
             {
                 await SwipeAsync(instance, logger, ListScrollFrom, ListScrollTo, 1500);
                 await Task.Delay(1000, cancellationToken);
+                var next = await TakeScreenshotAsync(instance, logger);
+                if (next == null || SameList(screenshot, next)) break;     // the end of the list
+                screenshot = next;
                 skipped?.Clear();
-                buttons = NotSkipped(await FindJoinButtonsAsync(instance, logger), skipped);
+                buttons = NotSkipped(FindJoinButtons(screenshot), skipped);
             }
             return buttons;
+        }
+
+        /// <summary>The War list didn't move: its rows are the same on both screenshots (only timers and troop counts tick)</summary>
+        internal static bool SameList(byte[] a, byte[] b)
+        {
+            using var ma = Cv2.ImDecode(a, ImreadModes.Grayscale);
+            using var mb = Cv2.ImDecode(b, ImreadModes.Grayscale);
+            var roi = ListArea.Intersect(new Rect(0, 0, Math.Min(ma.Width, mb.Width), Math.Min(ma.Height, mb.Height)));
+            using var ra = new Mat(ma, roi);
+            using var rb = new Mat(mb, roi);
+            using var diff = new Mat();
+            Cv2.Absdiff(ra, rb, diff);
+            return Cv2.Mean(diff).Val0 < 3.0;
         }
 
         private static List<JoinButton> NotSkipped(List<JoinButton> buttons, List<int>? skipped) =>
             skipped == null ? buttons : buttons.Where(b => !skipped.Exists(y => Math.Abs(y - b.Center.Y) < 40)).ToList();
 
-        private async Task<List<JoinButton>> FindJoinButtonsAsync(int instance, LogService logger)
-        {
-            var screenshot = await TakeScreenshotAsync(instance, logger);
-            return screenshot == null ? new List<JoinButton>() : FindJoinButtons(screenshot);
-        }
-
         /// <summary>The green join "+" buttons on the War > Rally list, top to bottom (grey ones are skipped)</summary>
-        internal static List<JoinButton> FindJoinButtons(byte[] screenshot)
+        internal static List<JoinButton> FindJoinButtons(byte[]? screenshot)
         {
             var result = new List<JoinButton>();
+            if (screenshot == null) return result;
             using var image = Cv2.ImDecode(screenshot, ImreadModes.Color);
             using var region = new Mat(image, JoinColumn.Intersect(new Rect(0, 0, image.Width, image.Height)));
             using var hsv = region.CvtColor(ColorConversionCodes.BGR2HSV);
