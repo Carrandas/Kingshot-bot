@@ -361,6 +361,7 @@ namespace Bot.Core.Logging
             {
                 // Get instance name asynchronously (this will use the cache)
                 var instanceName = GetInstanceNameSync(instanceNumber);
+                if (instanceName == null) return;   // the name lookup's own log line
                 var sanitizedName = SerilogConfiguration.SanitizeInstanceName(instanceName);
                 
                 // Create filename: log-{instanceName}-dd-MM-yy.txt
@@ -400,33 +401,47 @@ namespace Bot.Core.Logging
             }
         }
 
+        // 1 while a dnconsole lookup of the instance name runs. The lookup logs "Found instance name" with the same instance
+        // property, which comes back here: without this guard each log line started another lookup, nested without end
+        // (2026-12-05: a Castle Battle pass hung for an hour on the first log line after the 30 min cache ran out).
+        private static int _resolving;
+
         /// <summary>
-        /// Synchronous wrapper for getting instance name (blocks once to get real name, then uses cache)
+        /// The instance name for the log file name, or null to leave this event out of the instance log (only while the very
+        /// first lookup runs). A stale cached name is used while a background lookup refreshes it.
         /// </summary>
-        private static string GetInstanceNameSync(int instanceNumber)
+        private static string? GetInstanceNameSync(int instanceNumber)
         {
-            // Check if we have it in cache and it's recent
-            if (SerilogConfiguration._instanceNameCache.TryGetValue(instanceNumber, out var cachedName) &&
-                DateTime.UtcNow - SerilogConfiguration._cacheLastUpdated < SerilogConfiguration.CacheTimeout)
+            if (SerilogConfiguration._instanceNameCache.TryGetValue(instanceNumber, out var cachedName))
             {
+                if (DateTime.UtcNow - SerilogConfiguration._cacheLastUpdated >= SerilogConfiguration.CacheTimeout
+                    && Interlocked.CompareExchange(ref _resolving, 1, 0) == 0)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        try { await SerilogConfiguration.GetInstanceNameAsync(instanceNumber); }
+                        finally { Interlocked.Exchange(ref _resolving, 0); }
+                    });
+                }
                 return cachedName;
             }
 
-            // If not in cache, we need to get the real name to avoid duplicate logs
-            // This will block briefly on first access but prevents fallback log creation
+            // No name yet: block once for the real one, so no log file under a fallback name is made
+            if (Interlocked.CompareExchange(ref _resolving, 1, 0) != 0) return null;
             try
             {
-                // Use GetAwaiter().GetResult() to make async call synchronous
-                var realName = SerilogConfiguration.GetInstanceNameAsync(instanceNumber).GetAwaiter().GetResult();
-                return realName;
+                return SerilogConfiguration.GetInstanceNameAsync(instanceNumber).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[DynamicInstanceLogSink] Error getting real instance name for {instanceNumber}: {ex.Message}");
-                // Only use fallback if real name retrieval fails
                 var fallbackName = $"Instance{instanceNumber}";
                 SerilogConfiguration._instanceNameCache.TryAdd(instanceNumber, fallbackName);
                 return fallbackName;
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _resolving, 0);
             }
         }
 
