@@ -33,9 +33,11 @@ namespace Bot.Core.Tasks.Modules
         private static readonly Rectangle WarTileArea = new Rectangle(0, 600, 360, 160);
         private static readonly Rectangle WarTitleArea = new Rectangle(60, 0, 200, 80);
         private static readonly Rectangle AutoJoinButtonArea = new Rectangle(200, 1170, 320, 100);
-        private static readonly Rectangle PopupTitleArea = new Rectangle(240, 110, 240, 80);
-        private static readonly Rectangle PopupButtonArea = new Rectangle(380, 1040, 260, 110);
-        private static readonly Point PopupClosePoint = new Point(667, 147);
+        // The popup is centred and its height follows the event rows under "Select type" (Cesares Fury's row moved the
+        // title from y 125+ to 105 and the buttons to y 1095 on 2026-12-05), so both areas leave room either way.
+        private static readonly Rectangle PopupTitleArea = new Rectangle(200, 30, 320, 260);
+        private static readonly Rectangle PopupButtonArea = new Rectangle(340, 960, 330, 300);
+        private const int PopupCloseX = 667;   // the popup's X, level with its title
         private static readonly Point BackArrowPoint = new Point(45, 40);
         private const double Threshold = 0.85;   // all templates: 1.00 present, <= 0.66 elsewhere (Enable vs Restart 0.57)
 
@@ -131,7 +133,8 @@ namespace Bot.Core.Tasks.Modules
             await ClickCenterInRectAsync(instance, logger, button.rect);
             await Task.Delay(2000, cancellationToken);
 
-            if (!(await MatchAsync(PopupTitleTemplate, PopupTitleArea, instance, logger)).found)
+            var title = await MatchAsync(PopupTitleTemplate, PopupTitleArea, instance, logger);
+            if (!title.found)
             {
                 logger.LogWarning($"[{account.AccountName}] Auto Join Rally: Auto-Join popup did not open");
                 return null;
@@ -155,7 +158,7 @@ namespace Bot.Core.Tasks.Modules
                 logger.LogWarning($"[{account.AccountName}] Auto Join Rally: no Enable or Restart button ({action.confidence:F2})");
             }
 
-            await ClickAsync(instance, logger, PopupClosePoint);
+            await ClickAsync(instance, logger, new Point(PopupCloseX, title.rect.Y + title.rect.Height / 2));
             await Task.Delay(1500, cancellationToken);
             return result;
         }
@@ -165,7 +168,23 @@ namespace Bot.Core.Tasks.Modules
         {
             var screenshot = await TakeScreenshotAsync(instance, logger);
             if (screenshot == null) return (false, Rectangle.Empty, 0);
+            return Match(screenshot, templateName, area, instance, logger);
+        }
 
+        /// <summary>The Auto-Join popup's title on a screenshot (screenshot tests)</summary>
+        internal bool HasPopupTitle(byte[] screenshot, int instance, LogService logger) =>
+            Match(screenshot, PopupTitleTemplate, PopupTitleArea, instance, logger).found;
+
+        /// <summary>The popup's right button: "Enable", "Restart" or null (screenshot tests)</summary>
+        internal string? PopupAction(byte[] screenshot, int instance, LogService logger)
+        {
+            if (Match(screenshot, EnableTemplate, PopupButtonArea, instance, logger).found) return "Enable";
+            return Match(screenshot, RestartTemplate, PopupButtonArea, instance, logger).found ? "Restart" : null;
+        }
+
+        private (bool found, Rectangle rect, double confidence) Match(
+            byte[] screenshot, string templateName, Rectangle area, int instance, LogService logger)
+        {
             if (_templateMatcher == null) _templateMatcher = new UnifiedTemplateMatchingService(logger);
             var path = Path.Combine(ImageTemplateFolder, templateName);
             var result = _templateMatcher.MatchTemplate(

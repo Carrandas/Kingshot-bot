@@ -60,6 +60,20 @@ namespace Bot.Core.IntegrationTests
             Assert.That(CastleBattleTask.Classify(info), Is.EqualTo(expected), $"row '{info.FirstRow}'");
         }
 
+        // white map shapes behind the count (a name label below, a wall at the right edge; the digits keep their dark outline) must not garble "1/6"
+        [Test]
+        public void ReadsTheMarchCount_WithWhiteShapesBehindIt()
+        {
+            using var image = OpenCvSharp.Cv2.ImDecode(Fixtures.Load("castle-march-rallying.png"), OpenCvSharp.ImreadModes.Color);
+            image.Rectangle(new OpenCvSharp.Rect(175, 227, 80, 3), OpenCvSharp.Scalar.White, -1);
+            image.Rectangle(new OpenCvSharp.Rect(247, 200, 8, 30), OpenCvSharp.Scalar.White, -1);
+            image.Circle(new OpenCvSharp.Point(185, 210), 2, OpenCvSharp.Scalar.White, -1);
+
+            var info = CastleBattleTask.ReadMarchTracker(image.ImEncode(".png"), out bool unreadable);
+
+            Assert.That((info.Busy, info.Total, unreadable), Is.EqualTo((1, 6, false)));
+        }
+
         // the heal icon's percentage: orange 89% (2026-11-07 12:29), green 36% (12:07)
         [TestCase("castle-heal-89.png", 89)]
         [TestCase("castle-heal-36.png", 36)]

@@ -18,7 +18,7 @@ namespace Bot.Core.Tasks.Modules
     /// the deploy screen's team flags, the Marching tracker at the top left of the map, and template matching with
     /// templates from other task folders ("castlebattle/deploy-button.png").
     /// </summary>
-    public abstract class RallyTaskBase : BaseTaskWithCommonPatterns
+    public abstract partial class RallyTaskBase : BaseTaskWithCommonPatterns
     {
         protected static readonly string DeployButtonTemplate = Path.Combine("castlebattle", "deploy-button.png");   // deploy screen: 1.00 there, <= 0.54 on War/Balance/map
         protected static readonly string AllianceMenuTemplate = Path.Combine("autojoinrally", "alliance-menu.png");
@@ -59,20 +59,65 @@ namespace Bot.Core.Tasks.Modules
 
         private protected async Task<MarchInfo> ReadMarchTrackerAsync(int instance, LogService logger)
         {
-            var screenshot = await TakeScreenshotAsync(instance, logger);
-            return screenshot == null ? new MarchInfo(0, 0, "") : ReadMarchTracker(screenshot);
+            var info = new MarchInfo(0, 0, "");
+            // a count that shows but doesn't read (2026-12-05: "0/0" next to a "Rallying" row, 1/6 three seconds later) gets two more looks
+            for (int look = 0; look < 3; look++)
+            {
+                if (look > 0) await Task.Delay(700);    // past the 500 ms screenshot cache
+                var screenshot = await TakeScreenshotAsync(instance, logger);
+                if (screenshot == null) return info;
+                info = ReadMarchTracker(screenshot, out bool unreadable);
+                if (!unreadable) return info;
+                logger.LogInfo($"{Name}: the Marching count shows but doesn't read, looking again");
+            }
+            return info;
         }
 
         /// <summary>OCR of the Marching tracker; 0/0 and "" when it isn't shown (no marches)</summary>
-        internal static MarchInfo ReadMarchTracker(byte[] screenshot)
+        internal static MarchInfo ReadMarchTracker(byte[] screenshot) => ReadMarchTracker(screenshot, out _);
+
+        /// <param name="unreadable">The count's digits are there but the text didn't parse</param>
+        internal static MarchInfo ReadMarchTracker(byte[] screenshot, out bool unreadable)
         {
             using var image = Cv2.ImDecode(screenshot, ImreadModes.Color);
-            string count = ReadWhiteText(image, MarchCountArea, "0123456789/");
             string row = ReadWhiteText(image, MarchRowArea, null);
+            using var digits = MarchCountMask(image, out int glyphs);
+            string count = MaskedTextOcr.Recognize(MaskedTextOcr.Engine(2, Tesseract.PageSegMode.SingleLine, "0123456789/"), digits);
             var m = Regex.Match(count, @"(\d)\s*/\s*(\d)", RegexOptions.None, RegexTimeouts.Default);
+            unreadable = !m.Success && glyphs >= 3;
             return m.Success
                 ? new MarchInfo(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), row)
                 : new MarchInfo(0, 0, row);
+        }
+
+        /// <summary>
+        /// The count's white glyphs only ("1", "/", "6": tops 6-7 px into the area, 15-18 px tall, 5-13 px wide). The map
+        /// behind the tracker (white names, snow, castle walls) leaves other white shapes in the area that garbled the OCR.
+        /// </summary>
+        private static Mat MarchCountMask(Mat image, out int glyphs)
+        {
+            var roi = new Rect(MarchCountArea.X, MarchCountArea.Y, MarchCountArea.Width, MarchCountArea.Height).Intersect(new Rect(0, 0, image.Width, image.Height));
+            using var region = new Mat(image, roi);
+            using var hsv = region.CvtColor(ColorConversionCodes.BGR2HSV);
+            using var mask = hsv.InRange(new Scalar(0, 0, 200), new Scalar(180, 60, 255));
+            using var labels = new Mat();
+            using var stats = new Mat();
+            using var centroids = new Mat();
+            int count = Cv2.ConnectedComponentsWithStats(mask, labels, stats, centroids);
+            var clean = new Mat(mask.Size(), MatType.CV_8UC1, Scalar.Black);
+            glyphs = 0;
+            for (int i = 1; i < count; i++)
+            {
+                int top = stats.At<int>(i, (int)ConnectedComponentsTypes.Top);
+                int w = stats.At<int>(i, (int)ConnectedComponentsTypes.Width);
+                int h = stats.At<int>(i, (int)ConnectedComponentsTypes.Height);
+                int area = stats.At<int>(i, (int)ConnectedComponentsTypes.Area);
+                if (top is < 2 or > 11 || h is < 12 or > 21 || w is < 3 or > 16 || area is < 25 or > 200) continue;
+                using var glyph = labels.InRange(new Scalar(i), new Scalar(i));
+                clean.SetTo(Scalar.White, glyph);
+                glyphs++;
+            }
+            return clean;
         }
 
         private static string ReadWhiteText(Mat image, Rectangle area, string? whitelist) =>
@@ -177,9 +222,10 @@ namespace Bot.Core.Tasks.Modules
         private static readonly string AutoJoinTitleTemplate = Path.Combine("autojoinrally", "autojoin-title.png");
         private static readonly string AutoJoinStopTemplate = Path.Combine("bearhunt", "autojoin-stop.png");      // the popup's orange Stop: 1.00, <= 0.38 elsewhere
         private static readonly Rectangle AutoJoinButtonArea = new Rectangle(200, 1170, 320, 100);
-        private static readonly Rectangle AutoJoinTitleArea = new Rectangle(240, 110, 240, 80);
-        private static readonly Rectangle AutoJoinPopupButtonsArea = new Rectangle(40, 1020, 640, 140);
-        private static readonly System.Drawing.Point AutoJoinClosePoint = new System.Drawing.Point(667, 147);
+        // The popup's height follows its event rows (title at y 105, buttons at 1095 since Cesares Fury's row, 2026-12-05)
+        private static readonly Rectangle AutoJoinTitleArea = new Rectangle(200, 30, 320, 260);
+        private static readonly Rectangle AutoJoinPopupButtonsArea = new Rectangle(40, 960, 640, 300);
+        private const int AutoJoinCloseX = 667;   // the popup's X, level with its title
         /// <summary>What <see cref="SwitchAutoJoinOffAsync"/> returns when auto-join was on and is now off</summary>
         protected const string AutoJoinSwitchedOff = "auto-join switched off";
 
@@ -194,11 +240,12 @@ namespace Bot.Core.Tasks.Modules
 
                 await ClickCenterInRectAsync(instance, logger, on.rect);
                 await Task.Delay(2000, cancellationToken);
-                if (!(await MatchAsync(AutoJoinTitleTemplate, AutoJoinTitleArea, Threshold, instance, logger)).found)
+                var title = await MatchAsync(AutoJoinTitleTemplate, AutoJoinTitleArea, Threshold, instance, logger);
+                if (!title.found)
                     return "auto-join: popup did not open";
 
                 string result = await TapAutoJoinStopAsync(character, instance, logger, cancellationToken);
-                await ClickAsync(instance, logger, AutoJoinClosePoint);
+                await ClickAsync(instance, logger, new System.Drawing.Point(AutoJoinCloseX, title.rect.Y + title.rect.Height / 2));
                 await Task.Delay(1500, cancellationToken);
                 return result;
             }
