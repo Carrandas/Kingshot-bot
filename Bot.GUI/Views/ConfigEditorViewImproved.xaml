@@ -875,10 +875,17 @@
                                                 <ItemsControl ItemsSource="{Binding SelectedAccount.Characters}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <CheckBox Content="{Binding DisplayName}"
-                                                                      IsChecked="{Binding Enabled}"
-                                                                      Margin="0,2"
-                                                                      Command="{Binding DataContext.SaveCharactersCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,2">
+                                                                <CheckBox Content="{Binding DisplayName}"
+                                                                          IsChecked="{Binding Enabled}"
+                                                                          MinWidth="220"
+                                                                          Command="{Binding DataContext.SaveCharactersCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                                <CheckBox Content="Journey: buy supplies with gems (4 × 💎1,000 a day)"
+                                                                          IsChecked="{Binding BuyJourneySupplies}"
+                                                                          Margin="12,0,0,0"
+                                                                          ToolTip="The Journey task also buys the 4 daily Journey Supplies packs (💎1,000 each) when it claims the free supplies"
+                                                                          Command="{Binding DataContext.SaveCharactersCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                            </StackPanel>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>

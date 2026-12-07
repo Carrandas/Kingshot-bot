@@ -156,6 +156,7 @@ namespace Bot.Core.Services
                 if (keeper == null) continue;
                 keeper.Enabled |= entry.Enabled;
                 keeper.AccountId ??= entry.AccountId;
+                keeper.BuyJourneySupplies |= entry.BuyJourneySupplies;
                 account.Characters.Remove(entry);
                 removed = true;
             }
@@ -168,6 +169,10 @@ namespace Bot.Core.Services
         public static void SetActive(int instanceNumber, string name, int? kingdom) => _active[instanceNumber] = (name, kingdom);
 
         public static string? GetActiveName(int instanceNumber) => _active.TryGetValue(instanceNumber, out var a) ? a.Name : null;
+
+        /// <summary>The roster entry of the character active on this account's instance, or null (none known)</summary>
+        public static CharacterEntry? ActiveEntry(AccountSettings account) =>
+            _active.TryGetValue(account.InstanceNumber, out var active) ? Find(account, active.Name, active.Kingdom) : null;
 
         /// <summary>The game account ID linked to this character by an earlier Account Detection, or null</summary>
         public static string? KnownAccountId(AccountSettings account, string name, int? kingdom) =>

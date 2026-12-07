@@ -44,6 +44,15 @@ namespace Bot.Core.Models
         }
         private string? _accountId;
 
+        /// <summary>Journey: also buy the 4 daily Journey Supplies packs for 💎1,000 each when claiming the free ones</summary>
+        [JsonPropertyName("buyJourneySupplies")]
+        public bool BuyJourneySupplies
+        {
+            get => _buyJourneySupplies;
+            set { if (_buyJourneySupplies != value) { _buyJourneySupplies = value; OnPropertyChanged(); } }
+        }
+        private bool _buyJourneySupplies;
+
         [JsonIgnore]
         public string DisplayName => Kingdom.HasValue ? $"{Name}  (Kingdom #{Kingdom})" : Name;
 

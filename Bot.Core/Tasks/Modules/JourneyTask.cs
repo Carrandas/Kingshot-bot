@@ -16,8 +16,9 @@ namespace Bot.Core.Tasks.Modules
     /// Side panel > Daily tab > Realm Journey: claims the free Journey Supplies (08:00 and 16:00 UTC)
     /// and spends all supplies on an Idle Journey.
     ///
-    /// SAFETY: the supplies popup also has a 💎1,000 "Daily Limit" buy button; it lies outside the Claim search
-    /// area and is never tapped. Idle Journey only spends Journey Supplies.
+    /// SAFETY: the supplies popup also has a 💎1,000 "Daily Limit" buy button (4 a day, 5 supplies each); it lies outside
+    /// the Claim search area and is only tapped for a character with <see cref="CharacterEntry.BuyJourneySupplies"/> ticked,
+    /// once a day (<see cref="DailyGate"/>, "|gems" key). Idle Journey only spends Journey Supplies.
     /// Re-opening the Journey screen stops a running Idle Journey, so the task skips while one is running
     /// (the town portrait shows an "N/30" counter). Supplies regenerate, so an Idle Journey starts only from MinIdleSupplies.
     /// </summary>
@@ -38,6 +39,9 @@ namespace Bot.Core.Tasks.Modules
         private const string SuppliesHeaderTemplate = "supplies-header.png";    // "Claim For Free"
         private const string SuppliesClaimTemplate = "supplies-claim.png";      // green "Claim"
         private const string SuppliesCloseTemplate = "supplies-close.png";
+        private const string SuppliesBuyTemplate = "supplies-buy.png";          // orange "💎1,000" of the Daily Limit row
+        private const string PurchaseHeaderTemplate = "purchase-header.png";    // "Purchase" confirmation popup title
+        private const string PurchaseConfirmTemplate = "purchase-confirm.png";  // its orange "💎1,000"
         private const string IdleHeaderTemplate = "idle-header.png";            // "Idle Journey" popup title
         private const string IdleMaxTemplate = "idle-max.png";
         private const string IdleStartTemplate = "idle-start.png";              // teal "🎒 N" start button
@@ -54,6 +58,12 @@ namespace Bot.Core.Tasks.Modules
         // Claim row only; the 💎1,000 button sits at y≈720
         private static readonly Rectangle SuppliesClaimArea = new Rectangle(480, 510, 190, 100);
         private static readonly Rectangle SuppliesCloseArea = new Rectangle(650, 370, 70, 90);
+        // Buy and confirm templates: 1.00 present, <= 0.29 on the other popup (2026-12-07, Asli)
+        private static readonly Rectangle SuppliesBuyArea = new Rectangle(480, 660, 200, 110);
+        private static readonly Rectangle PurchaseHeaderArea = new Rectangle(220, 400, 280, 90);
+        private static readonly Rectangle PurchaseConfirmArea = new Rectangle(200, 740, 320, 110);
+        private const int MaxGemPurchases = 4;          // "Daily Limit: 4/4"
+        private const double MinBuySaturation = 90;     // orange button ~164; behind a popup ~14, so a greyed one fails too
         private static readonly Rectangle IdleHeaderArea = new Rectangle(240, 340, 240, 80);
         private static readonly Rectangle IdleMaxArea = new Rectangle(560, 680, 100, 100);
         private static readonly Rectangle IdleStartArea = new Rectangle(190, 800, 200, 130);
@@ -206,6 +216,7 @@ namespace Bot.Core.Tasks.Modules
             }
 
             bool claimed = false;
+            await BuySuppliesWithGemsAsync(account, logger, instance, cancellationToken);
             var claim = await MatchAsync(SuppliesClaimTemplate, SuppliesClaimArea, Threshold, instance, logger);
             if (claim.found)
             {
@@ -226,6 +237,72 @@ namespace Bot.Core.Tasks.Modules
                 await Task.Delay(1500, cancellationToken);
             }
             return claimed;
+        }
+
+        /// <summary>
+        /// Buys the Daily Limit packs (💎1,000 > Purchase popup > 💎1,000) for a character with the gems tick, until the
+        /// daily limit or the button is gone. Anything unexpected stops it and leaves the gate open for the next run.
+        /// </summary>
+        private async Task BuySuppliesWithGemsAsync(AccountSettings account, LogService logger, int instance, CancellationToken cancellationToken)
+        {
+            if (CharacterRoster.ActiveEntry(account)?.BuyJourneySupplies != true) return;
+            string gateKey = Schedule.AccountKey(AccountDetectionTask.GetCachedAccountId(instance), account) + "|gems";
+            if (DailyGate.DoneToday(TaskType, gateKey)) return;
+
+            int bought = 0;
+            while (bought < MaxGemPurchases)
+            {
+                var buy = await MatchAsync(SuppliesBuyTemplate, SuppliesBuyArea, Threshold, instance, logger);
+                if (!buy.found || await MeanSaturationAsync(instance, logger, buy.rect) < MinBuySaturation)
+                {
+                    logger.LogInfo($"[{account.AccountName}] Journey: no gem purchase left today ({buy.confidence:F2})");
+                    break;
+                }
+                if (!await BuyOneAsync(buy.rect, instance, logger, cancellationToken))
+                {
+                    logger.LogWarning($"[{account.AccountName}] Journey: gem purchase not confirmed, stopping after {bought}");
+                    return;
+                }
+                bought++;
+                logger.LogInfo($"[{account.AccountName}] Journey: bought supplies with gems ({bought})");
+            }
+            DailyGate.MarkDone(TaskType, gateKey);
+        }
+
+        /// <summary>One purchase: buy > Purchase popup > confirm > back on the supplies popup. False when a screen is not seen.</summary>
+        private async Task<bool> BuyOneAsync(Rectangle buyRect, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            await ClickCenterInRectAsync(instance, logger, buyRect);
+            if (!await PollAsync(PurchaseHeaderTemplate, PurchaseHeaderArea, instance, logger, cancellationToken)) return false;
+            var confirm = await MatchAsync(PurchaseConfirmTemplate, PurchaseConfirmArea, Threshold, instance, logger);
+            if (!confirm.found) return false;
+            await ClickCenterInRectAsync(instance, logger, confirm.rect);
+            await Task.Delay(1000, cancellationToken);
+            return await PollAsync(SuppliesHeaderTemplate, SuppliesHeaderArea, instance, logger, cancellationToken);
+        }
+
+        /// <summary>Looks for a template after 700 ms (past the 500 ms screenshot cache), then every 500 ms, for up to ~5 s</summary>
+        private async Task<bool> PollAsync(string template, Rectangle area, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            await Task.Delay(700, cancellationToken);
+            for (int i = 0; i < 10; i++)
+            {
+                if ((await MatchAsync(template, area, Threshold, instance, logger)).found) return true;
+                await Task.Delay(500, cancellationToken);
+            }
+            return false;
+        }
+
+        private async Task<double> MeanSaturationAsync(int instance, LogService logger, Rectangle rect)
+        {
+            var shot = await TakeScreenshotAsync(instance, logger);
+            if (shot == null) return 0;
+            using var image = OpenCvSharp.Cv2.ImDecode(shot, OpenCvSharp.ImreadModes.Color);
+            var roi = new OpenCvSharp.Rect(rect.X, rect.Y, rect.Width, rect.Height).Intersect(new OpenCvSharp.Rect(0, 0, image.Width, image.Height));
+            using var region = new OpenCvSharp.Mat(image, roi);
+            using var hsv = new OpenCvSharp.Mat();
+            OpenCvSharp.Cv2.CvtColor(region, hsv, OpenCvSharp.ColorConversionCodes.BGR2HSV);
+            return OpenCvSharp.Cv2.Mean(hsv).Val1;
         }
 
         /// <summary>
