@@ -47,7 +47,7 @@ Statuses (the timer keeps running on UNKNOWN and MISS, so be quick):
   - Time's Up: see Timeout.
   - Chapter clear: see Rewards.
   - "Logged in on another device": stop and tell the user.
-- `OUT_OF_BONES`: claim Daily Missions, or stop.
+- `OUT_OF_BONES`: claim Daily Missions. Then Start Game at 0/10 opens "Get More": the Royal Can row's green **Use** (575,501) opens one can = 10 bones (Asli had 19 from rewards). The €5.99 pack sits right above it: never tap there. No cans left: stop.
 
 ## Maps
 - `item-locations.txt` (next to this file): `map | item | x,y | note`. `maps/` holds thumbnails the tool uses to recognise a map.
@@ -57,6 +57,10 @@ Statuses (the timer keeps running on UNKNOWN and MISS, so be quick):
   |---|---|---|
   | llsa | Cabin? (yak, parrot, paw sign) | Archery Range (targets, bow banner) |
   | Asli | Smithy (forge, anvil) | Arena (crown tower, gate) |
+
+  Season of 2026-12-06 (Chapter 1 again, new maps; llsa): Ch1 "Airship" (balloon, deck), Ch2 "Flower Terrace" (stone gazebo, fountain), Ch3 "Ship Cabin" (MARINER sign, stairs). Asli had the same maps. llsa's Ch4 is again "Arena" (crown tower); Asli's Ch4 is a new "Village" (night market street, wooden bakery, long table), Ch5 "Arena" (the old thumbnail doesn't match the new one: check the scene), Ch6 a new "Observatory" (telescope, dome window), Ch7 a new "Harbor" (giant scale, rowing boat), Ch8 a new "Tailor" (workshop with a wooden sewing frame, hide rug; thumbnail looks like the old Smithy). Ch8 stages cost 15 bones.
+- Label OCR misreads stick: learn under the name the tool prints (e.g. "Towvel", "Headvwvear"), or `learn` answers NOT_SHOWING.
+- After an emulator crash, a stage in progress came back soft-locked (blank timer, no items, taps ignored; leaving it kept the stage "in progress"). `am force-stop com.run.tower.defense` + `ldconsole runapp` cleared it: the stage counts as failed (5 bones back).
 
 - **Always pass `--map`.** Name matching alone picked "Training Camp?" for llsa's new Archery Range (shared names like Boots/Pliers). For a chapter you haven't seen, check its thumbnail on the map screen (bottom left) and choose a new name.
 - Spots are fixed per map; each stage shows some of them, plus a few new ones.
@@ -76,6 +80,7 @@ Statuses (the timer keeps running on UNKNOWN and MISS, so be quick):
 
 ## Rewards
 - **Daily Missions** (644,405 on the Finder's Fortune tab):
+  - **Screenshot before tapping (581,356)**: once the claimable rows are claimed, "Make any purchase" moves to the top and its **Go** sits on that spot (a blind tap opened a Google Play purchase; back out with KEYCODE_BACK).
   - One **Claim** (581,356) claims every finished mission; tap (360,1150) to close the popup, X (665,153) to leave.
   - "Log in" gives 60 bones; "Find N items" fill up while playing, so claim again after.
 - **Chapter clear**:
