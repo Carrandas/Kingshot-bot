@@ -1,3 +1,4 @@
+using Bot.Core.ImageDetection;
 using Bot.Core.Logging;
 using Bot.Core.Models;
 using Bot.Core.Services;
@@ -231,8 +232,16 @@ namespace Bot.Core.Tasks.Modules
         {
             await ClickAsync(instance, logger, SearchPoint);
             await Task.Delay(1800, ct);
-            var attack = await FindAsync(BattleScreen.Attack, instance, logger);
+            var card = await TakeScreenshotAsync(instance, logger);
+            if (card == null) return false;
+            var attack = Find(card, BattleScreen.Attack, instance, logger);
             if (!attack.found) return false;
+            if (IsTargeted(card))
+            {
+                // a march of ours is already on its way (search keeps picking the nearest soldier): wait for it
+                await Task.Delay(3000, ct);
+                return false;
+            }
             await ClickCenterInRectAsync(instance, logger, attack.rect);
 
             for (int i = 0; i < 4; i++)
@@ -270,9 +279,9 @@ namespace Bot.Core.Tasks.Modules
             {
                 await ClickAsync(instance, logger, SkillPath[i]);
                 await Task.Delay(1200, ct);
-                var learn = await FindAsync(BattleScreen.LearnSkills, instance, logger);
-                if (!learn.found) break;   // not unlocked yet (XP)
-                await ClickCenterInRectAsync(instance, logger, learn.rect);
+                var screenshot = await TakeScreenshotAsync(instance, logger);
+                if (screenshot == null || !CanLearn(screenshot, instance, logger, out var learnRect)) break;   // not unlocked yet (XP)
+                await ClickCenterInRectAsync(instance, logger, learnRect);
                 await Task.Delay(1200, ct);
                 count++;
                 logger.LogInfo($"[{character}] Eternity's Reach: learned Frontier Skill {i + 1} ({(SkillPath[i].X < 360 ? "left" : "right")})");
@@ -285,6 +294,42 @@ namespace Bot.Core.Tasks.Modules
                 await Task.Delay(1500, ct);
             }
             return count;
+        }
+
+        /// <summary>
+        /// A node's popup with a teal "Learn Skills": a locked node shows the same button greyed out (the tap only toasts
+        /// "Skill locked"; 2026-12-01 Asli: all five "learned" at 0 XP). Mean saturation: teal 120, grey 17.
+        /// </summary>
+        internal bool CanLearn(byte[] screenshot, int instance, LogService logger, out Rectangle rect)
+        {
+            (bool found, rect) = Find(screenshot, BattleScreen.LearnSkills, instance, logger);
+            return found && VoyageOfLightTask.MeanSaturation(screenshot, rect) >= LearnMinSaturation;
+        }
+
+        private const double LearnMinSaturation = 70;
+
+        // search centres the map on the soldier; our march's dotted line ends at it (bright green chevrons: H 70-78,
+        // S 165-185, V 200-255; grass V ~100). Pixels in a ring around the soldier above the card: 200-300 with a line, 0 without
+        private static readonly OpenCvSharp.Point SoldierCentre = new(360, 615);
+        private const int RingInner = 45, RingOuter = 130, RingBottom = 690, MinLinePixels = 40;
+
+        /// <summary>True when one of our marches' dotted lines already leads to the searched soldier</summary>
+        internal static bool IsTargeted(byte[] screenshot)
+        {
+            using var lease = DecodedScreenshotCache.Acquire(screenshot);
+            var hsv = lease.HsvChannels;
+            using var h = hsv[0].InRange(66, 82);
+            using var s = hsv[1].InRange(160, 200);
+            using var v = hsv[2].InRange(195, 255);
+            using var line = new OpenCvSharp.Mat();
+            OpenCvSharp.Cv2.BitwiseAnd(h, s, line);
+            OpenCvSharp.Cv2.BitwiseAnd(line, v, line);
+            using var ring = new OpenCvSharp.Mat(line.Size(), OpenCvSharp.MatType.CV_8UC1, OpenCvSharp.Scalar.All(0));
+            OpenCvSharp.Cv2.Circle(ring, SoldierCentre, RingOuter, OpenCvSharp.Scalar.All(255), -1);
+            OpenCvSharp.Cv2.Circle(ring, SoldierCentre, RingInner, OpenCvSharp.Scalar.All(0), -1);
+            OpenCvSharp.Cv2.Rectangle(ring, new OpenCvSharp.Rect(0, RingBottom, line.Width, line.Height - RingBottom), OpenCvSharp.Scalar.All(0), -1);
+            OpenCvSharp.Cv2.BitwiseAnd(line, ring, line);
+            return OpenCvSharp.Cv2.CountNonZero(line) >= MinLinePixels;
         }
 
         /// <summary>Not on the battlefield's map: close what is open (skills screen, deploy screen, a popup)</summary>

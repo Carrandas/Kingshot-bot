@@ -81,6 +81,20 @@ namespace Bot.Core.IntegrationTests
             });
         }
 
+        // a locked node's popup shows the same "Learn Skills" greyed out (2026-12-01: tapped at 0 XP, counted as learned);
+        // a learned Lv. 5 node shows "Use" instead
+        [TestCase("er-learn-open.png", true)]
+        [TestCase("er-learn-locked.png", false)]
+        [TestCase("er-learn-use.png", false)]
+        public void LearnSkills_OnlyWhenTheButtonIsTeal(string screenshot, bool canLearn) =>
+            Assert.That(new EternitysReachTask().CanLearn(Fixtures.Load(screenshot), 0, Logger, out _), Is.EqualTo(canLearn));
+
+        // search picks the nearest soldier again while our march is on its way: skip it when our dotted line leads to it
+        [TestCase("er-targeted.png", true)]
+        [TestCase("er-not-targeted.png", false)]
+        public void Soldier_AlreadyTargeted(string screenshot, bool targeted) =>
+            Assert.That(EternitysReachTask.IsTargeted(Fixtures.Load(screenshot)), Is.EqualTo(targeted));
+
         [Test]
         public void SlotRow_NoSuchSlot() =>
             Assert.That(EternitysReachTask.FindSlotRow(Fixtures.Load("eternitysreach-slots.png"), TimeSpan.FromHours(20)), Is.EqualTo(-1));
