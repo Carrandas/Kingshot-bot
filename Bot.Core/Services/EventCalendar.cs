@@ -41,6 +41,7 @@ namespace Bot.Core.Services
             [TaskType.AllianceMobilization] = "Alliance Mobilization",
             [TaskType.GovernorDuel] = "Governor Duel",
             [TaskType.ChampionsWay] = "Champion's Way",
+            [TaskType.CesaresFury] = "Cesares Fury",
             [TaskType.BlizzardBrawl] = "Blizzard Brawl",
         };
 

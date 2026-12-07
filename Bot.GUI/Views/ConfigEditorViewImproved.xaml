@@ -1035,6 +1035,78 @@
                                             </StackPanel>
                                         </Border>
 
+                                        <!-- Cesares Fury Settings -->
+                                        <Border Style="{StaticResource CardStyle}"
+                                                Visibility="{Binding SelectedAccount.EnabledTasks,
+                                                            Converter={StaticResource TaskTypeToVisibilityConverter},
+                                                            ConverterParameter=CesaresFury}">
+                                            <StackPanel>
+                                                <TextBlock Text="Cesares Fury" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                                <CheckBox Content="Legend's Initiation (off: Champion's Initiation)"
+                                                          IsChecked="{Binding SelectedAccount.CesaresFurySettings.LegendTier}"
+                                                          ToolTip="The tier picked on the character's first run of an event. The game keeps the choice for the whole event."/>
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="80"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Difficulty (1-5):" Grid.Column="0" VerticalAlignment="Center"/>
+                                                    <TextBox Text="{Binding SelectedAccount.CesaresFurySettings.Difficulty, UpdateSourceTrigger=PropertyChanged}"
+                                                             Grid.Column="1"
+                                                             ToolTip="1 Easy, 2 Normal, 3 Hard, 4 Nightmare, 5 Insane (default). Picked once per event."/>
+                                                </Grid>
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="80"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Attack flag:" Grid.Column="0" VerticalAlignment="Center"/>
+                                                    <TextBox Text="{Binding SelectedAccount.CesaresFurySettings.AttackFlag, UpdateSourceTrigger=PropertyChanged}"
+                                                             Grid.Column="1"
+                                                             ToolTip="Team flag (1-12) for the attacks on the Cesares. Default 8 (8 stamina an attack instead of 10). 0 keeps the troops the game fills in."/>
+                                                </Grid>
+                                                <CheckBox Content="Use stamina items when stamina runs out" Margin="0,8,0,0"
+                                                          IsChecked="{Binding SelectedAccount.CesaresFurySettings.UseStaminaItems}"
+                                                          ToolTip="Short of stamina, the free Comforting Embrace is claimed first, then Governor Stamina items (+10 each) are used. Gems are never spent."/>
+                                                <TextBlock Text="Scout (15 stamina) + Attack, level after level, until a Cesares survives an attack: then the character is done for the event." Foreground="#FFB0B0B0" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Truegold Crucible Settings -->
+                                        <Border Style="{StaticResource CardStyle}"
+                                                Visibility="{Binding SelectedAccount.EnabledTasks,
+                                                            Converter={StaticResource TaskTypeToVisibilityConverter},
+                                                            ConverterParameter=TruegoldCrucible}">
+                                            <StackPanel>
+                                                <TextBlock Text="Truegold Crucible" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="80"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Super Refines Monday:" Grid.Column="0" VerticalAlignment="Center"/>
+                                                    <TextBox Text="{Binding SelectedAccount.TruegoldCrucibleSettings.MondaySuperRefines, UpdateSourceTrigger=PropertyChanged}"
+                                                             Grid.Column="1"
+                                                             ToolTip="Super Refine x1 taps on Monday (UTC), when the weekly Super Refines reset. Default 20."/>
+                                                </Grid>
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="80"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Super Refines other days:" Grid.Column="0" VerticalAlignment="Center"/>
+                                                    <TextBox Text="{Binding SelectedAccount.TruegoldCrucibleSettings.DailySuperRefines, UpdateSourceTrigger=PropertyChanged}"
+                                                             Grid.Column="1"
+                                                             ToolTip="Super Refine x1 taps on Tuesday to Sunday (UTC). Default 1."/>
+                                                </Grid>
+                                                <TextBlock Text="The daily -50% Super Refine counts as one of them (and is used even at 0). Stops early when the material runs out; Super Refine x N is never tapped." Foreground="#FFB0B0B0" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
                                         <!-- Auto Build Settings -->
                                         <Border Style="{StaticResource CardStyle}"
                                                 Visibility="{Binding SelectedAccount.EnabledTasks, 

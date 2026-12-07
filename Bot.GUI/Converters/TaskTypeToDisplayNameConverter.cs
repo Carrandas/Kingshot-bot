@@ -46,6 +46,7 @@ namespace Bot.GUI.Converters
             { TaskType.VoyageOfLight, "Voyage of Light" },
             { TaskType.GovernorDuel, "Governor Duel" },
             { TaskType.ChampionsWay, "Champion's Way" },
+            { TaskType.CesaresFury, "Cesares Fury" },
             { TaskType.AlchemyJunction, "Alchemy Junction" },
             { TaskType.PetAdventure, "Pet Adventure" },
             { TaskType.PetSkill, "Pet Skill" },

@@ -58,6 +58,7 @@ namespace Bot.Core.Tasks.Modules
             [TaskType.VoyageOfLight] = "Voyage of Light",
             [TaskType.GovernorDuel] = "Governor Duel",
             [TaskType.ChampionsWay] = "Champion's Way",
+            [TaskType.CesaresFury] = "Cesares Fury",
             [TaskType.AlchemyJunction] = "Alchemy Junction",
             [TaskType.CollectOnlineRewards] = "Collect Online Rewards",
             [TaskType.PetAdventure] = "Pet Adventure",

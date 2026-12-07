@@ -39,17 +39,7 @@ namespace Bot.Core.Tasks.Modules
         internal const string RallyTemplate = "rally.png";            // the card's orange Rally
         // "Deploy" over the stamina cost: 0.99-1.00 on the deploy screen, <= 0.37 elsewhere (Castle Battle's deploy template scores 0.28 here)
         internal const string DeployTemplate = "deploy.png";
-        // Deploy without enough stamina opens "Get More" (Governor Stamina): the free Comforting Embrace "Claim" (+50, the pet
-        // skill), else (ChampionsWaySettings.UseStaminaItems) the stamina item's green "Use" (+10 a tap, one item). A Use tap pops up
-        // an "x18" bulk button with a gems "x18 5,400" bubble under it, next to "Buy & Use": none of those are tapped.
-        // Templates 0.99-1.00 present, <= 0.46 elsewhere
-        internal const string GetMoreTemplate = "getmore-title.png";
-        internal const string StaminaClaimTemplate = "stamina-claim.png";
-        internal const string StaminaUseTemplate = "stamina-use.png";
-        internal static readonly Rectangle GetMoreArea = new(200, 100, 320, 90);
-        internal static readonly Rectangle StaminaClaimArea = new(480, 350, 200, 820);
-        private static readonly Point GetMoreClosePoint = new(668, 145);
-        private static readonly Point RewardsExitPoint = new(360, 1240);   // under the Get More popup: no button there
+        // Deploy without enough stamina opens "Get More": RallyTaskBase.RefillStaminaAsync (free claim, else stamina items)
         private static readonly string HoldRallyTemplate = Path.Combine("bearhunt", BearHuntTask.HoldRallyTemplate);
 
         internal static readonly Rectangle TitleArea = new(20, 200, 400, 80);
@@ -67,7 +57,6 @@ namespace Bot.Core.Tasks.Modules
 
         internal const int TargetKills = 10;      // the last chest
         private const int MaxStaminaRefills = 4;   // Get More rounds per rally (a claim or two items each)
-        private const int ItemsPerRefill = 2;      // +10 each: one 20-stamina rally (flag 8)
         private const int MaxMissedKills = 2;     // rallies in a row that didn't raise the count: stop
         private static readonly TimeSpan HuntTime = TimeSpan.FromMinutes(40);       // no new rally after this
         private static readonly TimeSpan KillTimeout = TimeSpan.FromMinutes(8);   // rally (3 min) + the march there, with room
@@ -335,13 +324,12 @@ namespace Bot.Core.Tasks.Modules
                 await Task.Delay(2500, ct);
                 var shot = await TakeScreenshotAsync(instance, logger);
                 if (shot == null) continue;
-                bool stamina = MatchScreenshot(shot, GetMoreTemplate, GetMoreArea, Threshold, instance, logger).found;
+                bool stamina = IsStaminaPopup(shot, instance, logger);
                 if (!stamina && !MatchScreenshot(shot, DeployTemplate, DeployButtonArea, Threshold, instance, logger).found) return RallyOutcome.Sent;
                 if (!stamina) break;
-                if (attempt == MaxStaminaRefills || !await RefillStaminaAsync(character, settings, shot, instance, logger, ct))
+                if (attempt == MaxStaminaRefills || !await RefillStaminaAsync(character, settings.UseStaminaItems, shot, instance, logger, ct))
                 {
-                    await ClickAsync(instance, logger, GetMoreClosePoint);
-                    await Task.Delay(1500, ct);
+                    await CloseStaminaPopupAsync(instance, logger, ct);
                     await ClickAsync(instance, logger, BackPoint);   // the deploy screen
                     await Task.Delay(1500, ct);
                     logger.LogWarning($"[{character}] Champion's Way: {Describe(RallyOutcome.NoStamina)}");
@@ -353,48 +341,6 @@ namespace Bot.Core.Tasks.Modules
             await Task.Delay(1500, ct);
             return failed;
         }
-
-        /// <summary>
-        /// On Get More: the free Comforting Embrace (+50), else two stamina items (+20) when allowed; then the popup is closed
-        /// (back on the deploy screen). False when neither was possible.
-        /// </summary>
-        private async Task<bool> RefillStaminaAsync(string character, ChampionsWaySettings settings, byte[] shot, int instance, LogService logger, CancellationToken ct)
-        {
-            var claim = MatchScreenshot(shot, StaminaClaimTemplate, StaminaClaimArea, Threshold, instance, logger);
-            if (claim.found)
-            {
-                await ClickCenterInRectAsync(instance, logger, claim.rect);
-                await Task.Delay(2500, ct);
-                await ClickAsync(instance, logger, RewardsExitPoint);   // "Tap anywhere to exit"
-                await Task.Delay(1500, ct);
-                logger.LogInfo($"[{character}] Champion's Way: claimed the free Comforting Embrace stamina");
-            }
-            else if (!settings.UseStaminaItems || !await UseStaminaItemsAsync(character, shot, instance, logger, ct))
-            {
-                return false;
-            }
-            await ClickAsync(instance, logger, GetMoreClosePoint);
-            await Task.Delay(1500, ct);
-            return true;
-        }
-
-        /// <summary>Taps the stamina item's green Use (one item, +10 each tap; it stays put while the x18 bubble shows beside it)</summary>
-        private async Task<bool> UseStaminaItemsAsync(string character, byte[] shot, int instance, LogService logger, CancellationToken ct)
-        {
-            var use = MatchScreenshot(shot, StaminaUseTemplate, StaminaClaimArea, Threshold, instance, logger);
-            if (!use.found) return false;
-            var point = new Point(use.rect.X + use.rect.Width / 2, use.rect.Y + use.rect.Height / 2);
-            for (int i = 0; i < ItemsPerRefill; i++)
-            {
-                await ClickAsync(instance, logger, point);
-                await Task.Delay(1500, ct);
-            }
-            logger.LogInfo($"[{character}] Champion's Way: used {ItemsPerRefill} stamina items (+{ItemsPerRefill * 10})");
-            return true;
-        }
-
-        internal bool HasStaminaUse(byte[] shot, int instance, LogService logger) =>
-            MatchScreenshot(shot, StaminaUseTemplate, StaminaClaimArea, Threshold, instance, logger).found;
 
         /// <summary>Tap the rebel until its card opens (the map can draw it a moment late)</summary>
         private async Task<bool> OpenRebelCardAsync(int instance, LogService logger, CancellationToken ct)
@@ -515,12 +461,6 @@ namespace Bot.Core.Tasks.Modules
             }
             return null;
         }
-
-        internal bool IsStaminaPopup(byte[] shot, int instance, LogService logger) =>
-            MatchScreenshot(shot, GetMoreTemplate, GetMoreArea, Threshold, instance, logger).found;
-
-        internal bool HasFreeStamina(byte[] shot, int instance, LogService logger) =>
-            MatchScreenshot(shot, StaminaClaimTemplate, StaminaClaimArea, Threshold, instance, logger).found;
 
         internal bool IsDeployScreen(byte[] shot, int instance, LogService logger) =>
             MatchScreenshot(shot, DeployTemplate, DeployButtonArea, Threshold, instance, logger).found;

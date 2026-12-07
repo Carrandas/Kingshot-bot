@@ -83,6 +83,7 @@ data/                 # next to the exe, created at runtime: daily_gates.json, t
    Any task with a gate or timer implements `IScheduledTask`: `GetNextRunUtc` (next run for the dashboard; deterministic, no file reads) and `ClearSchedule` (the ▶ button runs regardless).
 8. Suggestion Box: the letters come from a fixed list. The built-in answer table is `KnownAnswers` in `SuggestionBoxTask`; learned answers go to `data/suggestion_box_answers.json`. Result: +3% right, 0% neutral (some letters have no +3% answer), -2% wrong.
 9. Collect Bank (`CollectBankTask`, a bank-only mode of `CollectRewardsTask`): the Deals hub's bank vault on its own 24 h timer (`data/collect_rewards_bank_times.json`, due 24 h + 1 min after the last deposit; a visit that finds nothing to do looks again after 2 h). The store task (`CollectRewards`) is once a day and no longer touches the bank. The switch for Collect Bank is on the Bot tab and off until ticked.
+10. Truegold Crucible: the daily Refines, then Super Refine x1 `TruegoldCrucibleSettings.SuperRefinesFor(UTC weekday)` times (Settings tab; default 20 on Monday, when the weekly Super Refines reset, 1 on the other days; the -50% daily one counts as one). A covered screen after a tap stops the Super Refines; Super Refine x N is never tapped.
 
 ## Castle Battle (beta)
 - Its own mode, not a cycle task: the Bot tab's **⚔ Castle Battle** button (or `--castle-battle [--character <name>]`) stops the cycle and runs `CastleBattleTask` passes on every ticked character until Stop or the max hours (`MainViewModel.RunCastleBattleAsync`). `TaskType.CastleBattle` is a system task in the GUI, so it never shows in the cycle list.
@@ -129,7 +130,7 @@ data/                 # next to the exe, created at runtime: daily_gates.json, t
 - **Never Back on the battlefield**: it opens "Quit game?" (leaving = no rejoin, possibly 0 points = a wasted attempt). The top-left arrow is the avatar there (Profile); only the deploy screen's and Profile's own arrows are tapped. A teleport stuck in placement mode wasted a whole match by hand: the pass checks for the Airdrop Items panel and closes the teleport bar.
 
 ## Occasional events (Scheduled events tab)
-- The Bot tab has two task lists: **Daily tasks** and **Scheduled events**. The second one holds the tasks of events that come and go, the keys of `EventCalendar.BarNames`: Voyage of Light, Alchemy Junction, Alliance Mobilization, Governor Duel and Champion's Way. It also shows a summary of the calendar. Both lists share the `TaskRowTemplate` row.
+- The Bot tab has two task lists: **Daily tasks** and **Scheduled events**. The second one holds the tasks of events that come and go, the keys of `EventCalendar.BarNames`: Voyage of Light, Alchemy Junction, Alliance Mobilization, Governor Duel, Champion's Way, Blizzard Brawl and Cesares Fury. It also shows a summary of the calendar. Both lists share the `TaskRowTemplate` row.
 - **Event calendar** (`EventCalendar`, read by "Read events" = `BearHuntTask.Calendar.cs` right after the Task List; a failure only logs a warning):
   - Events icon in the city > Calendar tab: a 7-day view with one bar per event, from two days before today to four days after (today is the teal third header cell; on a Wednesday it looks like Mon–Sun). The read dates column 0 from today's column (`TodayColumn`); `CalendarRead.WeekStart` is that first day.
   - The icon is matched with Alliance Mobilization's template and 0.65 threshold, because it is animated and often carries a red dot (0.77). A miss logs the score and saves `logs/screenshots/bearhunt/calendar-no-events-icon-*.png`.
@@ -169,6 +170,12 @@ data/                 # next to the exe, created at runtime: daily_gates.json, t
   - Kill count: white digits under the skull (OCR); chests at 1/3/5/7/10, a lit one glows (yellow pixels) and is tapped, the Rewards popup closed by a tap. Done at 10 kills.
   - Auto-join is stopped first (`RallyTaskBase.SwitchAutoJoinOffAsync`, shared with Bear Hunt) and switched on again after when it was on (`AutoJoinRallyTask.SwitchOnFromBaseAsync`). Priority 1, before AutoHunt (stamina). Up to 50 min a run (`ILongRunningTask`; other tasks 15).
   - Never taps Redeem (left icon: maces into chests) or the gift icon's popups.
+
+- **Cesares Fury** (`CesaresFuryTask`, screenshot tested, calibrated on Asli 2026-12-05): a 3-day event, Events > "Cesares Fury" tab (calendar bar "Cesares Fury").
+  - First visit of an event: Champion's / Legend's Initiation tab > Easy … Insane > Challenge > Confirm (one difficulty per event; `CesaresFurySettings`, default Legend + Insane, Settings tab).
+  - Then level after level: the page's **Scout** (15 stamina) spawns "Lv. N Cesares ..." next to the city (1 h) and opens its card > **Attack** > flag (`AttackFlag`, default 8: 8 stamina instead of 10) > Deploy; ~15 s a level. Once accepted, the map's event shortcut (Cesares helmet, right column) opens the page, or the Cesares' card while one is up.
+  - A card still there after our attack (rechecked after 20 s) = it survived: the run stops and the character is done for the event (`EventRunGate`). Out of stamina / no free march: the gate stays open for the next cycle.
+  - Get More (stamina) on Scout or Deploy: `RallyTaskBase.RefillStaminaAsync`, shared with Champion's Way (free Comforting Embrace, else 2 stamina items when `UseStaminaItems`).
 
 - **Voyage of Light** (`VoyageOfLightTask`, Deals hub > ship tab, screenshot tested): Claim All, then Dispatch All (8 h voyages; Complete All costs tokens, never tapped). Then (`VoyageOfLightTask.Treasures.cs`, calibrated on Asli 2026-11-21):
   - the green "+" of the token pill opens the Sails Aloft Pack: only the Exploration Gift's green **Free** (template + colour, once a day via `DailyGate`) is tapped; the rows below are paid packs.

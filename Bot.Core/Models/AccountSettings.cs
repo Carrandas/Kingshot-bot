@@ -51,7 +51,8 @@ namespace Bot.Core.Models
         GovernorDuel,    // timed event on the Events screen: the day's 10 challenges, then the milestone chest
         ChampionsWay,    // 3-day event: 10 own rallies on the Elite Rebel once per event, then the kill chests
         EternitysReach,  // in the cycle: signs up for the character's slot and reads the start; the Eternity's Reach mode plays the battle
-        BlizzardBrawl    // in the cycle: reads the attempts and claims the rewards once a day; the Blizzard Brawl mode plays the matches
+        BlizzardBrawl,   // in the cycle: reads the attempts and claims the rewards once a day; the Blizzard Brawl mode plays the matches
+        CesaresFury      // 3-day event: Scout > Attack the Cesares level after level until one survives, once per event
     }
 
     public class AccountSettings : INotifyPropertyChanged
@@ -76,6 +77,8 @@ namespace Bot.Core.Models
             ArenaSettings = new ArenaSettings();
             AllianceMobilizationSettings = new AllianceMobilizationSettings();
             ChampionsWaySettings = new ChampionsWaySettings();
+            CesaresFurySettings = new CesaresFurySettings();
+            TruegoldCrucibleSettings = new TruegoldCrucibleSettings();
             CastleBattleSettings = new CastleBattleSettings();
             BearHuntSettings = new BearHuntSettings();
             VikingVengeanceSettings = new VikingVengeanceSettings();
@@ -90,6 +93,8 @@ namespace Bot.Core.Models
             ArenaSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"ArenaSettings.{e.PropertyName}");
             AllianceMobilizationSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"AllianceMobilizationSettings.{e.PropertyName}");
             ChampionsWaySettings.PropertyChanged += (sender, e) => OnPropertyChanged($"ChampionsWaySettings.{e.PropertyName}");
+            CesaresFurySettings.PropertyChanged += (sender, e) => OnPropertyChanged($"CesaresFurySettings.{e.PropertyName}");
+            TruegoldCrucibleSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"TruegoldCrucibleSettings.{e.PropertyName}");
         }
         
         private string _accountName = string.Empty;
@@ -203,6 +208,12 @@ namespace Bot.Core.Models
 
         [JsonPropertyName("championsWaySettings")]
         public ChampionsWaySettings ChampionsWaySettings { get; set; }
+
+        [JsonPropertyName("cesaresFurySettings")]
+        public CesaresFurySettings CesaresFurySettings { get; set; }
+
+        [JsonPropertyName("truegoldCrucibleSettings")]
+        public TruegoldCrucibleSettings TruegoldCrucibleSettings { get; set; }
 
         [JsonPropertyName("castleBattleSettings")]
         public CastleBattleSettings CastleBattleSettings { get; set; }

@@ -14,11 +14,12 @@ namespace Bot.Core.Tasks.Modules
 {
     /// <summary>
     /// Side panel > Daily tab > Truegold Crucible: uses the daily Refines (7 per day, they cost bread/wood/stone/iron)
-    /// and the daily -50% Super Refine x1 (10 of the refined truegold material instead of 20).
+    /// then Super Refine x1 as often as <see cref="TruegoldCrucibleSettings"/> says for the UTC day (default 20 on Monday,
+    /// when the weekly Super Refines reset, 1 on the other days). The daily -50% Super Refine counts as one of them.
     ///
-    /// SAFETY: Refine is only tapped while the button is teal (grey = none left today). Super Refine x1 is only tapped
-    /// while the "-50%" Daily Deals badge is shown, once per run; "Super Refine x N" is never tapped.
-    /// No step spends gems.
+    /// SAFETY: Refine is only tapped while the button is teal (grey = none left today). Super Refine x1 is only tapped while
+    /// the Crucible screen shows ("Remaining today" visible): a popup after a tap (e.g. not enough material) stops the
+    /// Super Refines and nothing in it is tapped. "Super Refine x N" is never tapped. No step spends gems.
     /// </summary>
     public class TruegoldCrucibleTask : BaseTaskWithCommonPatterns, IScheduledTask
     {
@@ -83,7 +84,8 @@ namespace Bot.Core.Tasks.Modules
                 }
 
                 int refines = await RefineAsync(account, logger, instance, cancellationToken);
-                bool superRefined = await SuperRefineDiscountAsync(account, logger, instance, cancellationToken);
+                int target = account.TruegoldCrucibleSettings.SuperRefinesFor(DateTime.UtcNow.DayOfWeek);
+                int superRefines = await SuperRefineAsync(account, target, logger, instance, cancellationToken);
                 DailyGate.MarkDone(TaskType, accountKey);
 
                 var back = await MatchAsync(CrucibleBackTemplate, CrucibleBackArea, Threshold, instance, logger);
@@ -94,7 +96,7 @@ namespace Bot.Core.Tasks.Modules
                 }
                 await locatorService.EnsureViewAsync(ViewType.BaseView, instance, cancellationToken);
 
-                string result = $"{refines} refine(s), discount super refine {(superRefined ? "used" : "not available")}";
+                string result = $"{refines} refine(s), {superRefines} super refine(s)";
                 logger.LogInfo($"[{account.AccountName}] Truegold Crucible done: {result}");
                 return TaskExecutionDetails.Succeeded(result);
             }
@@ -178,25 +180,33 @@ namespace Bot.Core.Tasks.Modules
         }
 
         /// <summary>
-        /// Super Refine x1 at the daily -50% price; skipped once the badge has turned into "Best Deals".
+        /// Super Refine x1, <paramref name="target"/> times (at least once while the daily -50% badge shows). Stops when the
+        /// Crucible screen is covered after a tap: a popup (no material left, a purchase offer) is left for the locator to close.
         /// </summary>
-        private async Task<bool> SuperRefineDiscountAsync(AccountSettings account, LogService logger, int instance, CancellationToken cancellationToken)
+        private async Task<int> SuperRefineAsync(AccountSettings account, int target, LogService logger, int instance, CancellationToken cancellationToken)
         {
-            if (!(await MatchAsync(RemainingTodayTemplate, RemainingTodayArea, Threshold, instance, logger)).found) return false;
+            if (!(await MatchAsync(RemainingTodayTemplate, RemainingTodayArea, Threshold, instance, logger)).found) return 0;
             var badge = await MatchAsync(DiscountBadgeTemplate, DiscountBadgeArea, Threshold, instance, logger);
-            if (!badge.found)
-            {
-                logger.LogInfo($"[{account.AccountName}] Truegold Crucible: no -50% discount ({badge.confidence:F2})");
-                return false;
-            }
-            var x1 = await MatchAsync(SuperRefineX1Template, SuperRefineX1Area, Threshold, instance, logger);
-            if (!x1.found) return false;
+            if (badge.found) target = Math.Max(target, 1);
+            logger.LogInfo($"[{account.AccountName}] Truegold Crucible: {target} super refine(s) today, -50% discount {(badge.found ? "shown" : "not shown")} ({badge.confidence:F2})");
 
-            await ClickCenterInRectAsync(instance, logger, x1.rect);
-            await Task.Delay(2500, cancellationToken);
-            bool used = !(await MatchAsync(DiscountBadgeTemplate, DiscountBadgeArea, Threshold, instance, logger)).found;
-            logger.LogInfo($"[{account.AccountName}] Truegold Crucible: discount super refine {(used ? "used" : "badge still shown")}");
-            return used;
+            int done = 0;
+            while (done < target)
+            {
+                var x1 = await MatchAsync(SuperRefineX1Template, SuperRefineX1Area, Threshold, instance, logger);
+                if (!x1.found) break;
+
+                await ClickCenterInRectAsync(instance, logger, x1.rect);
+                await Task.Delay(2500, cancellationToken);
+                if (!(await MatchAsync(RemainingTodayTemplate, RemainingTodayArea, Threshold, instance, logger)).found)
+                {
+                    logger.LogWarning($"[{account.AccountName}] Truegold Crucible: screen covered after a super refine, stopping at {done}/{target}");
+                    break;
+                }
+                done++;
+            }
+            logger.LogInfo($"[{account.AccountName}] Truegold Crucible: {done}/{target} super refine(s)");
+            return done;
         }
 
         private async Task<bool> IsRefineActiveAsync(Rectangle buttonRect, int instance, LogService logger)

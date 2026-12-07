@@ -81,6 +81,7 @@ namespace Bot.Core.Tasks
             tasks[TaskType.VoyageOfLight] = new VoyageOfLightTask();
             tasks[TaskType.GovernorDuel] = new GovernorDuelTask();
             tasks[TaskType.ChampionsWay] = new ChampionsWayTask();
+            tasks[TaskType.CesaresFury] = new CesaresFuryTask();
             tasks[TaskType.AlchemyJunction] = new AlchemyJunctionTask();
             tasks[TaskType.PetAdventure] = new PetAdventureTask();
             tasks[TaskType.CollectOnlineRewards] = new CollectOnlineRewardsTask();
@@ -770,6 +771,7 @@ namespace Bot.Core.Tasks
             { TaskType.CollectOnlineRewards, 1 }, // before AutoHunt: the online rewards include stamina for the intel missions
             { TaskType.PetSkill, 1 },          // before AutoHunt: Comforting Embrace gives 50 stamina
             { TaskType.ChampionsWay, 1 },      // before AutoHunt: each own rally on the Elite Rebel costs 25 stamina
+            { TaskType.CesaresFury, 1 },       // before AutoHunt: each level costs 15 (Scout) + 8 (Attack, flag 8) stamina
             { TaskType.AutoHunt, 2 },          // AutoHunt should run after shield
             { TaskType.Farming, 3 },           // Farming should run after AutoHunt
             { TaskType.AutoAllianceHelp, 4 },
