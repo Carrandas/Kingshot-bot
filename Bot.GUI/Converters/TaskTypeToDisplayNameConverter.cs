@@ -16,7 +16,8 @@ namespace Bot.GUI.Converters
             TaskType.Recovery,
             TaskType.AccountDetection,
             TaskType.CastleBattle,   // its own mode on the Bot tab, never in the cycle's task list
-            TaskType.VikingVengeance // its own mode too
+            TaskType.VikingVengeance, // its own mode too
+            TaskType.AllianceChampionship // run by the Bear Hunt mode after a Monday/Tuesday bear
         };
         
         private static readonly HashSet<TaskType> DisabledTasks = new()
@@ -56,6 +57,7 @@ namespace Bot.GUI.Converters
             { TaskType.CastleBattle, "Castle Battle" },
             { TaskType.BearHunt, "Read events" },   // reads the Task List: the next bear and Viking Vengeance (the Bear Hunt tab runs the bear)
             { TaskType.VikingVengeance, "Viking Vengeance" },
+            { TaskType.AllianceChampionship, "Alliance Championship" },
             { TaskType.EternitysReach, "Eternity's Reach" },
             { TaskType.BlizzardBrawl, "Blizzard Brawl" },
             { TaskType.CollectOnlineRewards, "Collect Online Rewards" },

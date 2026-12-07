@@ -33,8 +33,6 @@ namespace Bot.Core.Tasks.Modules
         private const string ClaimButtonTemplate = "claim-button.png";    // Raid Rewards popup
         private const string ChallengeButtonTemplate = "challenge-button.png";
         private const string BalanceButtonTemplate = "balance-button.png";
-        private const string BalanceTitleTemplate = "balance-title.png";
-        private const string BalanceFullTemplate = "balance-full.png";    // "100%/100%"; a dropped digit shows e.g. 82%
         private const string CapacityPopupTemplate = "capacity-popup.png"; // "Confirmation": squads not full, continue anyway?
         private const string DeployButtonTemplate = "deploy-button.png";
         private const string SquadConfigTitleTemplate = "squad-config-title.png";  // Coliseum: 1.00 there, <= 0.55 on the map/battle/result
@@ -49,8 +47,6 @@ namespace Bot.Core.Tasks.Modules
         private static readonly Rectangle ClaimButtonArea = new Rectangle(200, 970, 320, 90);
         private static readonly Rectangle BalanceButtonArea = new Rectangle(270, 1130, 120, 145);
         private static readonly Rectangle DeployButtonArea = new Rectangle(400, 1170, 300, 90);
-        private static readonly Rectangle BalanceTitleArea = new Rectangle(270, 285, 180, 70);
-        private static readonly Rectangle BalanceFullArea = new Rectangle(240, 370, 230, 70);
         private static readonly Rectangle CapacityPopupArea = new Rectangle(230, 410, 260, 80);
         private static readonly Rectangle ResultTitleArea = new Rectangle(230, 300, 260, 110);
         private static readonly Rectangle ChallengeColourArea = new Rectangle(210, 1180, 300, 75);
@@ -63,22 +59,12 @@ namespace Bot.Core.Tasks.Modules
         private static readonly System.Drawing.Point RetryPoint = new System.Drawing.Point(522, 1000);
         private static readonly System.Drawing.Point NextPoint = new System.Drawing.Point(522, 862);
         private static readonly System.Drawing.Point CloseResultPoint = new System.Drawing.Point(360, 1180);  // "Tap anywhere to close"
-        private static readonly System.Drawing.Point ConfirmBalancePoint = new System.Drawing.Point(360, 980);
-        private static readonly System.Drawing.Point NumberOkPoint = new System.Drawing.Point(640, 1217);   // OK of the number input bar
         private static readonly System.Drawing.Point CloseCapacityPopupPoint = new System.Drawing.Point(637, 447);
         // Squad Config buttons; Deploy is grey (0 teal pixels) until Quick Deploy fills the squads (~16,800)
         private static readonly System.Drawing.Point QuickDeployPoint = new System.Drawing.Point(197, 1193);
         private static readonly System.Drawing.Point SquadDeployPoint = new System.Drawing.Point(522, 1193);
         private static readonly Rectangle SquadDeployColourArea = new Rectangle(378, 1160, 290, 70);
         private const int DeployScreenChecks = 5;        // one a second after the Challenge wait
-        private const int RatioAttempts = 3;
-        // Balance popup percentage boxes; lowered first so the total never goes over 100%
-        private static readonly (string Name, System.Drawing.Point Box, int Percent)[] Ratio =
-        {
-            ("Cavalry", new System.Drawing.Point(594, 677), 20),
-            ("Archer", new System.Drawing.Point(594, 823), 30),
-            ("Infantry", new System.Drawing.Point(594, 530), 50),
-        };
         private const int PlateToBuildingDy = -110;
         private const int PanelRowTitleDx = 180;
         private const int MaxBattles = 15;               // 5 lost ones end the day; won ones are free, so cap the run
@@ -383,7 +369,7 @@ namespace Bot.Core.Tasks.Modules
 
         private async Task<bool> RatioDeployAsync(AccountSettings account, LogService logger, int instance, CancellationToken cancellationToken)
         {
-            if (!await SetTroopRatioAsync(account, logger, instance, cancellationToken)) return false;
+            if (!await SetTroopRatioAsync(50, 20, 30, instance, logger, cancellationToken)) return false;
             var deploy = await MatchAsync(DeployButtonTemplate, DeployButtonArea, Threshold, instance, logger);
             if (!deploy.found)
             {
@@ -410,47 +396,6 @@ namespace Bot.Core.Tasks.Modules
             logger.LogInfo($"[{account.AccountName}] Mystic Trial: squads quick-deployed");
             await ClickAsync(instance, logger, SquadDeployPoint);
             await Task.Delay(1500, cancellationToken);
-            return true;
-        }
-
-        /// <summary>
-        /// Balance > 50% infantry, 20% cavalry, 30% archers (typed into the boxes) > Confirm.
-        /// </summary>
-        private async Task<bool> SetTroopRatioAsync(AccountSettings account, LogService logger, int instance, CancellationToken cancellationToken)
-        {
-            var balance = await MatchAsync(BalanceButtonTemplate, BalanceButtonArea, Threshold, instance, logger);
-            if (!balance.found)
-            {
-                logger.LogWarning($"[{account.AccountName}] Mystic Trial: Balance button not found");
-                return false;
-            }
-            await ClickCenterInRectAsync(instance, logger, balance.rect);
-            await Task.Delay(1500, cancellationToken);
-            if (!(await MatchAsync(BalanceTitleTemplate, BalanceTitleArea, Threshold, instance, logger)).found)
-            {
-                logger.LogWarning($"[{account.AccountName}] Mystic Trial: Balance popup did not open");
-                return false;
-            }
-
-            bool full = false;
-            for (int attempt = 0; attempt < RatioAttempts && !full; attempt++)
-            {
-                foreach (var (name, box, percent) in Ratio)
-                {
-                    await ClickAsync(instance, logger, box);
-                    await Task.Delay(1500, cancellationToken);
-                    await TypeIntoFocusedFieldAsync(instance, logger, percent.ToString());
-                    await Task.Delay(1000, cancellationToken);
-                    await ClickAsync(instance, logger, NumberOkPoint);
-                    await Task.Delay(1500, cancellationToken);
-                    logger.LogInfo($"[{account.AccountName}] Mystic Trial: {name} {percent}%");
-                }
-                full = (await MatchAsync(BalanceFullTemplate, BalanceFullArea, Threshold, instance, logger)).found;
-                if (!full) logger.LogWarning($"[{account.AccountName}] Mystic Trial: ratio total is not 100%, typing it again");
-            }
-            if (!full) return false;
-            await ClickAsync(instance, logger, ConfirmBalancePoint);
-            await Task.Delay(2000, cancellationToken);
             return true;
         }
 

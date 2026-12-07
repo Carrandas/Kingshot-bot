@@ -156,6 +156,19 @@ namespace Bot.Core.Models
         [JsonPropertyName("maxJoins")]
         public int MaxJoins { get => _maxJoins; set => Set(ref _maxJoins, value); }
 
+        private bool _joinAllianceChampionship = true;
+
+        /// <summary>
+        /// After a Monday or Tuesday bear (UTC; the championship's registration week): every character registers for or
+        /// updates its Alliance Championship troops while the pet buffs of the bear prep are still on
+        /// </summary>
+        [JsonPropertyName("joinAllianceChampionship")]
+        public bool JoinAllianceChampionship { get => _joinAllianceChampionship; set => Set(ref _joinAllianceChampionship, value); }
+
+        /// <summary>Whether the Alliance Championship runs after the bear of <paramref name="bearStartUtc"/></summary>
+        public bool JoinsChampionshipAfter(DateTime bearStartUtc) =>
+            JoinAllianceChampionship && bearStartUtc.DayOfWeek is DayOfWeek.Monday or DayOfWeek.Tuesday;
+
         /// <summary>The character that sends its rally first (empty: the roster's order)</summary>
         [JsonPropertyName("firstCharacter")]
         public string FirstCharacter

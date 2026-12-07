@@ -82,6 +82,7 @@ namespace Bot.Core.Tasks
             tasks[TaskType.GovernorDuel] = new GovernorDuelTask();
             tasks[TaskType.ChampionsWay] = new ChampionsWayTask();
             tasks[TaskType.CesaresFury] = new CesaresFuryTask();
+            tasks[TaskType.AllianceChampionship] = new AllianceChampionshipTask();
             tasks[TaskType.AlchemyJunction] = new AlchemyJunctionTask();
             tasks[TaskType.PetAdventure] = new PetAdventureTask();
             tasks[TaskType.CollectOnlineRewards] = new CollectOnlineRewardsTask();
@@ -805,6 +806,7 @@ namespace Bot.Core.Tasks
             { TaskType.CastleBattle, 27 },     // never in a cycle list (the Castle Battle mode runs it); listed for completeness
             { TaskType.BearHunt, 28 },         // "Read events": the cycle only reads the Task List (next bear, Viking Vengeance); the modes run the passes
             { TaskType.VikingVengeance, 29 },  // never in a cycle list (the Viking Vengeance mode runs it)
+            { TaskType.AllianceChampionship, 29 }, // never in a cycle list (the Bear Hunt mode runs it after a Monday/Tuesday bear)
             { TaskType.EternitysReach, 27 },   // the cycle signs up and reads the start; the Eternity's Reach mode plays the battle
             { TaskType.BlizzardBrawl, 28 },    // the cycle reads the attempts and claims the rewards; the Blizzard Brawl mode plays the matches
             { TaskType.ChangeAccount, 999 }    // ChangeAccount should always run last

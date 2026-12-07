@@ -467,6 +467,7 @@ namespace Bot.GUI.ViewModels
                 {
                     await BearHuntRunner.RunAsync(account, start, onlyCharacter,
                         (name, t) => _cycleService.RunSingleTaskAsync(account, TaskType.BearHunt, name, t), _logger, token);
+                    if (settings.JoinsChampionshipAfter(start)) await JoinAllianceChampionshipAsync(account, onlyCharacter, token);
                     // over by itself (not stopped by hand): close the emulator like after a cycle
                     if (_currentConfig?.CycleManagement.ShutdownEmulatorsAfterCycle != false) await _cycleService.ShutdownInstanceAfterModeAsync(account);
                 },
@@ -475,6 +476,24 @@ namespace Bot.GUI.ViewModels
                     BearHuntMode.End(settings, DateTime.UtcNow);
                     await ConfigVM.SaveConfigIfNotApplyingAsync();
                 });
+        }
+
+        /// <summary>
+        /// After a Monday/Tuesday bear (gear already back): every character registers or updates its Alliance Championship
+        /// troops while the bear prep's pet buffs are still on. The active character goes first (one switch fewer).
+        /// </summary>
+        private async Task JoinAllianceChampionshipAsync(AccountSettings account, string? onlyCharacter, CancellationToken token)
+        {
+            var characters = BearHuntRunner.Characters(account, onlyCharacter);
+            var active = CharacterRoster.GetActiveName(account.InstanceNumber);
+            var ordered = characters.OrderBy(c => active != null && CharacterRoster.SameName(c, active) ? 0 : 1).ToList();
+            foreach (var name in ordered)
+            {
+                token.ThrowIfCancellationRequested();
+                _logger.LogInfo($"🏆 Alliance Championship on {name}");
+                var result = await _cycleService.RunSingleTaskAsync(account, TaskType.AllianceChampionship, account.Characters.Count > 0 ? name : null, token);
+                if (!result.Success) _logger.LogWarning($"🏆 Alliance Championship on {name} failed: {result.Message}");
+            }
         }
 
         /// <summary>

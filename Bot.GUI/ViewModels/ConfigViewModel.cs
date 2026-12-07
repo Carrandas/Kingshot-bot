@@ -31,7 +31,8 @@ namespace Bot.GUI.ViewModels
             TaskType.Recovery,
             TaskType.AccountDetection,
             TaskType.CastleBattle,   // its own mode on the Bot tab, never in the cycle's task list
-            TaskType.VikingVengeance // its own mode too
+            TaskType.VikingVengeance, // its own mode too
+            TaskType.AllianceChampionship // run by the Bear Hunt mode after a Monday/Tuesday bear
         };
         
         private static readonly HashSet<TaskType> DisabledTasks = new()

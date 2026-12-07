@@ -52,7 +52,8 @@ namespace Bot.Core.Models
         ChampionsWay,    // 3-day event: 10 own rallies on the Elite Rebel once per event, then the kill chests
         EternitysReach,  // in the cycle: signs up for the character's slot and reads the start; the Eternity's Reach mode plays the battle
         BlizzardBrawl,   // in the cycle: reads the attempts and claims the rewards once a day; the Blizzard Brawl mode plays the matches
-        CesaresFury      // 3-day event: Scout > Attack the Cesares level after level until one survives, once per event
+        CesaresFury,     // 3-day event: Scout > Attack the Cesares level after level until one survives, once per event
+        AllianceChampionship // after a Monday/Tuesday bear (Bear Hunt mode): register / update the middle lane troops, 40/20/40
     }
 
     public class AccountSettings : INotifyPropertyChanged

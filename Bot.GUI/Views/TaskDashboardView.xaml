@@ -494,6 +494,11 @@
                                               DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding JoinTeam6}" ToolTip="Join flag for this march (– = not set)"/>
                                 </StackPanel>
 
+                                <CheckBox IsChecked="{Binding JoinAllianceChampionship}" Margin="0,0,0,8"
+                                          ToolTip="After a Monday or Tuesday bear (UTC), with the gear back and the pet buffs still on: every character registers (or updates) its Alliance Championship troops in the middle lane, 40/20/40">
+                                    <TextBlock Text="Alliance Championship after a Monday/Tuesday bear" Foreground="White" FontSize="12"/>
+                                </CheckBox>
+
                                 <StackPanel Margin="0,0,0,8">
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Text="Gear swap" FontWeight="SemiBold" Foreground="White"

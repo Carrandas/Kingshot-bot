@@ -59,5 +59,22 @@ namespace Bot.Core.Tests
             Assert.That(s.NextBearUtc!.Value.TimeOfDay, Is.EqualTo(old2.TimeOfDay));
             Assert.That((s.NextBearUtc.Value - old2).TotalDays % 2, Is.EqualTo(0));
         }
+
+        [TestCase("2026-12-07 13:00", true)]    // Monday: the championship's registration days
+        [TestCase("2026-12-08 13:00", true)]    // Tuesday
+        [TestCase("2026-12-09 13:00", false)]   // Wednesday: registration closed
+        [TestCase("2026-12-13 13:00", false)]   // Sunday
+        public void JoinsChampionshipAfter_MondayAndTuesdayBears(string bearUtc, bool expected)
+        {
+            var start = DateTime.SpecifyKind(DateTime.Parse(bearUtc, System.Globalization.CultureInfo.InvariantCulture), DateTimeKind.Utc);
+            Assert.That(new BearHuntSettings().JoinsChampionshipAfter(start), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void JoinsChampionshipAfter_OffWhenSwitchedOff()
+        {
+            var monday = new DateTime(2026, 12, 7, 13, 0, 0, DateTimeKind.Utc);
+            Assert.That(new BearHuntSettings { JoinAllianceChampionship = false }.JoinsChampionshipAfter(monday), Is.False);
+        }
     }
 }
