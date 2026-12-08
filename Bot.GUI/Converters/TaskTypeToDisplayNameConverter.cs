@@ -58,6 +58,7 @@ namespace Bot.GUI.Converters
             { TaskType.BearHunt, "Read events" },   // reads the Task List: the next bear and Viking Vengeance (the Bear Hunt tab runs the bear)
             { TaskType.VikingVengeance, "Viking Vengeance" },
             { TaskType.AllianceChampionship, "Alliance Championship" },
+            { TaskType.TerrorRally, "Terror Rally" },
             { TaskType.EternitysReach, "Eternity's Reach" },
             { TaskType.BlizzardBrawl, "Blizzard Brawl" },
             { TaskType.CollectOnlineRewards, "Collect Online Rewards" },

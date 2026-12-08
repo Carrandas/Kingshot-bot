@@ -53,7 +53,8 @@ namespace Bot.Core.Models
         EternitysReach,  // in the cycle: signs up for the character's slot and reads the start; the Eternity's Reach mode plays the battle
         BlizzardBrawl,   // in the cycle: reads the attempts and claims the rewards once a day; the Blizzard Brawl mode plays the matches
         CesaresFury,     // 3-day event: Scout > Attack the Cesares level after level until one survives, once per event
-        AllianceChampionship // after a Monday/Tuesday bear (Bear Hunt mode): register / update the middle lane troops, 40/20/40
+        AllianceChampionship, // after a Monday/Tuesday bear (Bear Hunt mode): register / update the middle lane troops, 40/20/40
+        TerrorRally      // every cycle after Farming: own Terror rallies (max level, one infantry) until the march queues are full
     }
 
     public class AccountSettings : INotifyPropertyChanged
@@ -78,6 +79,7 @@ namespace Bot.Core.Models
             ArenaSettings = new ArenaSettings();
             AllianceMobilizationSettings = new AllianceMobilizationSettings();
             ChampionsWaySettings = new ChampionsWaySettings();
+            TerrorRallySettings = new TerrorRallySettings();
             CesaresFurySettings = new CesaresFurySettings();
             TruegoldCrucibleSettings = new TruegoldCrucibleSettings();
             CastleBattleSettings = new CastleBattleSettings();
@@ -94,6 +96,7 @@ namespace Bot.Core.Models
             ArenaSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"ArenaSettings.{e.PropertyName}");
             AllianceMobilizationSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"AllianceMobilizationSettings.{e.PropertyName}");
             ChampionsWaySettings.PropertyChanged += (sender, e) => OnPropertyChanged($"ChampionsWaySettings.{e.PropertyName}");
+            TerrorRallySettings.PropertyChanged += (sender, e) => OnPropertyChanged($"TerrorRallySettings.{e.PropertyName}");
             CesaresFurySettings.PropertyChanged += (sender, e) => OnPropertyChanged($"CesaresFurySettings.{e.PropertyName}");
             TruegoldCrucibleSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"TruegoldCrucibleSettings.{e.PropertyName}");
         }
@@ -209,6 +212,9 @@ namespace Bot.Core.Models
 
         [JsonPropertyName("championsWaySettings")]
         public ChampionsWaySettings ChampionsWaySettings { get; set; }
+
+        [JsonPropertyName("terrorRallySettings")]
+        public TerrorRallySettings TerrorRallySettings { get; set; }
 
         [JsonPropertyName("cesaresFurySettings")]
         public CesaresFurySettings CesaresFurySettings { get; set; }

@@ -83,6 +83,7 @@ namespace Bot.Core.Tasks
             tasks[TaskType.ChampionsWay] = new ChampionsWayTask();
             tasks[TaskType.CesaresFury] = new CesaresFuryTask();
             tasks[TaskType.AllianceChampionship] = new AllianceChampionshipTask();
+            tasks[TaskType.TerrorRally] = new TerrorRallyTask();
             tasks[TaskType.AlchemyJunction] = new AlchemyJunctionTask();
             tasks[TaskType.PetAdventure] = new PetAdventureTask();
             tasks[TaskType.CollectOnlineRewards] = new CollectOnlineRewardsTask();
@@ -775,6 +776,7 @@ namespace Bot.Core.Tasks
             { TaskType.CesaresFury, 1 },       // before AutoHunt: each level costs 15 (Scout) + 8 (Attack, flag 8) stamina
             { TaskType.AutoHunt, 2 },          // AutoHunt should run after shield
             { TaskType.Farming, 3 },           // Farming should run after AutoHunt
+            { TaskType.TerrorRally, 4 },       // after Farming: the gatherers take their queues first, Terror rallies fill the rest
             { TaskType.AutoAllianceHelp, 4 },
             { TaskType.TroopTraining, 5 },
             { TaskType.ConquestCollect, 6 },

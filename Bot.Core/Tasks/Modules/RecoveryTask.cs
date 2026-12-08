@@ -71,6 +71,7 @@ namespace Bot.Core.Tasks.Modules
             [TaskType.BearHunt] = "Read events",
             [TaskType.VikingVengeance] = "Viking Vengeance",
             [TaskType.AllianceChampionship] = "Alliance Championship",
+            [TaskType.TerrorRally] = "Terror Rally",
             [TaskType.EternitysReach] = "Eternity's Reach",
             [TaskType.BlizzardBrawl] = "Blizzard Brawl",
             [TaskType.TruegoldCrucible] = "Truegold Crucible",

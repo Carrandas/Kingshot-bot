@@ -193,6 +193,12 @@ data/                 # next to the exe, created at runtime: daily_gates.json, t
   - Then the Daily Milestone chest (top right, 1/3/5 wins): one tap on a lit chest in its popup claims them all.
   - `DailyGate` once a day; an unknown screen mid-loop leaves the gate open for the next cycle. Never taps Edit Squad, the formations or Battle Report.
 
+## Terror Rally
+- `TerrorRallyTask`, every cycle right after Farming (priority 4: the gatherers take their queues first). Flow: map search (44,876) > Terror tile > "+" x10 (greys out at the max level) > Search > the Terror's card (the panel stays under it) > Rally > Hold a rally (3 min, ticked by default; ticked again when not) > flag (`TerrorRallySettings.RallyFlag`, default 8, Settings tab) > **Clear All** > one "+" on the first troop row (infantry) > Deploy. Repeats until the Marching count is full or Deploy stays open ("March Queue limit reached!", then Back), at most 6.
+- Clear All turns into **Quick Select** (refills the troops) once cleared: it is only tapped on a template match, and without it the run backs out instead of deploying.
+- A second search finds another Terror. Flag 8's heroes are already out with the first rally, so later rallies go without heroes (25 stamina instead of 20). Get More: the free Comforting Embrace, items only with `UseStaminaItems` (off by default).
+- Calibrated on llsa 2026-12-08 by hand: one Lv. 8 Titan Roc rally sent; the second hit "March Queue limit reached!" (an auto-join took the last queue). Bot run 2026-12-08 (`--task`, 4/6 out): 2 rallies sent, the second without heroes, then Marching 6/6.
+
 ## Key Patterns
 - **Config**: Singleton `ConfigurationManager`, JSON-serialized task settings per account.
 - **Multi-instance**: Per-instance locks, cached screenshots (500 ms), progressive delays.

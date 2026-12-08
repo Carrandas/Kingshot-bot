@@ -1042,6 +1042,31 @@
                                             </StackPanel>
                                         </Border>
 
+                                        <!-- Terror Rally Settings -->
+                                        <Border Style="{StaticResource CardStyle}"
+                                                Visibility="{Binding SelectedAccount.EnabledTasks,
+                                                            Converter={StaticResource TaskTypeToVisibilityConverter},
+                                                            ConverterParameter=TerrorRally}">
+                                            <StackPanel>
+                                                <TextBlock Text="Terror Rally" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="80"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Rally flag:" Grid.Column="0" VerticalAlignment="Center"/>
+                                                    <TextBox Text="{Binding SelectedAccount.TerrorRallySettings.RallyFlag, UpdateSourceTrigger=PropertyChanged}"
+                                                             Grid.Column="1"
+                                                             ToolTip="Team flag (1-12) picked for its heroes before Clear All. Default 8 (20 stamina a rally instead of 25). 0 keeps the game's pick."/>
+                                                </Grid>
+                                                <CheckBox Content="Use stamina items when stamina runs out" Margin="0,8,0,0"
+                                                          IsChecked="{Binding SelectedAccount.TerrorRallySettings.UseStaminaItems}"
+                                                          ToolTip="Short of stamina, the free Comforting Embrace is claimed first; with this ticked, Governor Stamina items (+10 each) are used too. Gems are never spent."/>
+                                                <TextBlock Text="Each cycle after Farming: max-level Terror rallies (3 min, one infantry, the alliance fills them) until every march queue is busy." Foreground="#FFB0B0B0" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
                                         <!-- Cesares Fury Settings -->
                                         <Border Style="{StaticResource CardStyle}"
                                                 Visibility="{Binding SelectedAccount.EnabledTasks,
