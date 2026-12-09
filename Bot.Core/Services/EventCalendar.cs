@@ -43,6 +43,7 @@ namespace Bot.Core.Services
             [TaskType.ChampionsWay] = "Champion's Way",
             [TaskType.CesaresFury] = "Cesares Fury",
             [TaskType.BlizzardBrawl] = "Blizzard Brawl",
+            [TaskType.Fishing] = "Fishing",               // the Fishing Tournament's bar reads "Fishing" (3 days, seen 2026-12-08)
         };
 
         /// <summary>Fewer bars than this and the read is not trusted to say an event is missing (a full week shows ~20)</summary>

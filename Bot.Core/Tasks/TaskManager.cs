@@ -84,6 +84,7 @@ namespace Bot.Core.Tasks
             tasks[TaskType.CesaresFury] = new CesaresFuryTask();
             tasks[TaskType.AllianceChampionship] = new AllianceChampionshipTask();
             tasks[TaskType.TerrorRally] = new TerrorRallyTask();
+            tasks[TaskType.Fishing] = new FishingTask();
             tasks[TaskType.AlchemyJunction] = new AlchemyJunctionTask();
             tasks[TaskType.PetAdventure] = new PetAdventureTask();
             tasks[TaskType.CollectOnlineRewards] = new CollectOnlineRewardsTask();
@@ -804,6 +805,7 @@ namespace Bot.Core.Tasks
             { TaskType.Arena, 25 },
             { TaskType.AutoJoinRally, 26 },
             { TaskType.GovernorDuel, 25 },     // Events screen, like Alliance Mobilization
+            { TaskType.Fishing, 26 },          // event: idle casts (~1 min each) + free rewards, late in the cycle
             { TaskType.AlchemyJunction, 26 },  // late: its brews come from missions the tasks before it finish (troops, alliance contributions)
             { TaskType.CastleBattle, 27 },     // never in a cycle list (the Castle Battle mode runs it); listed for completeness
             { TaskType.BearHunt, 28 },         // "Read events": the cycle only reads the Task List (next bear, Viking Vengeance); the modes run the passes

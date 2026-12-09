@@ -59,6 +59,7 @@ namespace Bot.GUI.Converters
             { TaskType.VikingVengeance, "Viking Vengeance" },
             { TaskType.AllianceChampionship, "Alliance Championship" },
             { TaskType.TerrorRally, "Terror Rally" },
+            { TaskType.Fishing, "Fishing (beta)" },
             { TaskType.EternitysReach, "Eternity's Reach" },
             { TaskType.BlizzardBrawl, "Blizzard Brawl" },
             { TaskType.CollectOnlineRewards, "Collect Online Rewards" },
