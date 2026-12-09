@@ -467,6 +467,8 @@ Observatory | Umbrella | 310,730
 Observatory | Hanging Banner | 258,230
 Observatory | Key | 202,685
 Observatory | Bear | 618,1015
+Observatory | Envelope | 285,1010
+Observatory | Shoulder Bag | 165,415
 
 Harbor | Duck | 445,672
 Harbor | Otter | 255,555
@@ -529,3 +531,22 @@ Tailor | Drum | 297,515
 Tailor | Footprints | 145,510
 Tailor | Hourglass | 422,562
 Tailor | Plane | 480,615
+Tailor | Feather | 330,845
+Tailor | Banner | 280,280
+Tailor | Wrench | 135,730
+Tailor | Carrot | 520,545
+Tailor | Game Board | 255,730
+Tailor | Shield | 165,455
+Tailor | Crack | 75,290
+Tailor | L | 530,455
+Tailor | Calendar | 650,400
+Tailor | Trophy | 640,450
+Tailor | Diary | 398,708
+Tailor | Paper Ball | 515,975
+Tailor | Cane | 88,440
+Tailor | Sword | 555,805
+Tailor | Chest | 375,455
+Tailor | Sandwich | 88,670
+Tailor | Crown | 152,205
+Tailor | Water Cup | 145,630
+Tailor | Catapult | 240,568
