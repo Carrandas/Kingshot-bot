@@ -13,7 +13,7 @@ See the [Prerequisites](README.md#prerequisites) and [Quick Start](README.md#qui
 - Windows 10/11 (x64)
 - .NET 10 SDK
 - **Git with Git LFS** — run `git lfs install` *before* cloning, or `git lfs pull` afterwards. Without LFS the native OCR DLLs clone as pointer files and Tesseract fails at runtime.
-- LDPlayer 9 (64-bit), the VC++ 2015–2022 x64 Redistributable, and Administrator rights to run the app.
+- LDPlayer 9 (64-bit) and the VC++ 2015–2022 x64 Redistributable. No administrator rights needed.
 
 ```sh
 git lfs install
@@ -29,7 +29,7 @@ dotnet restore BotApp.sln
 # Build (Debug — has console output)
 dotnet build Bot.GUI/Bot.GUI.csproj -c Debug
 
-# Run (launch your terminal as Administrator)
+# Run
 dotnet run --project Bot.GUI/Bot.GUI.csproj
 
 # Run tests, per project (the solution build includes the GUI, whose files are locked while it runs)

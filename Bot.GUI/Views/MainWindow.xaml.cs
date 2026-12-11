@@ -7,7 +7,6 @@ using WPFApplication = System.Windows.Application;
 using WPFColor = System.Windows.Media.Color;
 using System.Windows.Media;
 using System.Diagnostics;
-using System.Security.Principal;
 using System.Reflection;
 using System.Threading;
 using System.Globalization;
@@ -23,7 +22,10 @@ namespace Bot.GUI.Views
 {
     public partial class MainWindow : Window
     {
+        // Stays null when MainViewModel.Instance throws (the constructor's catch shows the error and shuts the app down)
+#pragma warning disable S3604
         public MainViewModel ViewModel { get; } = null!;
+#pragma warning restore S3604
 
         // Bound from XAML ({Binding Version}), so it has to stay an instance property
 #pragma warning disable S2325
@@ -46,14 +48,6 @@ namespace Bot.GUI.Views
 
         public MainWindow()
         {
-            // Check if running as administrator
-            // --no-admin: start without elevation (e.g. from a non-admin shell, with __COMPAT_LAYER=RunAsInvoker)
-            if (!IsRunningAsAdministrator() && !Environment.GetCommandLineArgs().Contains("--no-admin"))
-            {
-                ShowAdministratorRequired();
-                return;
-            }
-
             try
             {
                 ViewModel = MainViewModel.Instance;
@@ -85,31 +79,6 @@ namespace Bot.GUI.Views
             {
                 ShowInitializationError(ex);
             }
-        }
-
-        private static void ShowAdministratorRequired()
-        {
-            // Localized messages based on culture
-            string title = GetLocalizedString(
-                "Administrator Rights Required",
-                "管理者権限が必要です", // Japanese
-                "需要管理员权限", // Simplified Chinese
-                "需要管理員權限", // Traditional Chinese
-                "Administratorrechte erforderlich", // German
-                "Droits d'administrateur requis" // French
-            );
-
-            string message = GetLocalizedString(
-                "This application requires administrator privileges to function properly. Please run as administrator.",
-                "このアプリケーションは管理者権限で実行する必要があります。",
-                "此应用程序需要管理员权限才能正常运行。请以管理员身份运行。",
-                "此應用程序需要管理員權限才能正常運行。請以管理員身份運行。",
-                "Diese Anwendung benötigt Administratorrechte, um ordnungsgemäß zu funktionieren. Bitte als Administrator ausführen.",
-                "Cette application nécessite des privilèges administrateur pour fonctionner correctement. Veuillez exécuter en tant qu'administrateur."
-            );
-
-            WPFMessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            WPFApplication.Current.Shutdown();
         }
 
         private static void ShowInitializationError(Exception ex)
@@ -217,21 +186,6 @@ namespace Bot.GUI.Views
                 "fr" => french,
                 _ => english
             };
-        }
-
-        private static bool IsRunningAsAdministrator()
-        {
-            try
-            {
-                var identity = WindowsIdentity.GetCurrent();
-                var principal = new WindowsPrincipal(identity);
-                return principal.IsInRole(WindowsBuiltInRole.Administrator);
-            }
-            catch (Exception)
-            {
-                // If there's any error checking admin rights, assume we're not admin
-                return false;
-            }
         }
 
         private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)

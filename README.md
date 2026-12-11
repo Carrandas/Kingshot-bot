@@ -108,7 +108,6 @@ You will need the following on a 64-bit Windows machine:
 - **Git with Git LFS** — the native OCR DLLs under `runtimes/win-x64/native/` and `tools/VC_redist.x64.exe` are stored via Git LFS. **Without git-lfs they clone as tiny pointer files and Tesseract OCR fails at runtime.** Install Git LFS once with `git lfs install` *before* cloning (or run `git lfs pull` afterwards).
 - **LDPlayer 9 (64-bit)** emulator — <https://www.ldplayer.net/>
 - **Microsoft Visual C++ 2015–2022 x64 Redistributable** — required by the OpenCV / Tesseract native libraries
-- **Administrator privileges** — the app must run **as Administrator** to control the emulator over ADB
 
 ## Quick Start
 
@@ -129,11 +128,11 @@ dotnet restore BotApp.sln
 # 4. Build (Debug)
 dotnet build Bot.GUI/Bot.GUI.csproj -c Debug
 
-# 5. Run (launch your terminal as Administrator)
+# 5. Run
 dotnet run --project Bot.GUI/Bot.GUI.csproj
 ```
 
-> **Run as Administrator.** Controlling LDPlayer over ADB requires elevated privileges. Start your terminal (or the built app) as Administrator, otherwise the emulator/ADB connection will fail.
+> **No administrator rights needed.** Don't mix the two, though: if LDPlayer was started as Administrator, a non-elevated bot can't control it. Start both normally.
 
 Maintainers can produce a portable packaged build:
 

@@ -14,7 +14,6 @@ This file is committed: instructions for Claude Code working on this repo.
 | `KingshotAuto.exe --schedule` / `--new-cycle` / `--once` | Start and press Run on schedule (continues the saved countdown to the next cycle, `data/cycle_next.txt`; a cycle at once when none is left) / New cycle (a cycle at once) / Run once (`--cycle` = `--schedule`; `--launch` = Launch on every instance) |
 | `KingshotAuto.exe --task MysticTrial --character llsa` | Start and press ▶ for one task on one character (name matched like the roster; runs even when the task's switch is off) |
 | `KingshotAuto.exe --rally --character Asli` | Start and press Rally mode (stops the cycle; own Terror rallies on that character, `ModeQueues` at once, until Stop or `ModeHours`) |
-| `KingshotAuto.exe --no-admin ...` | Skip the admin check (with `__COMPAT_LAYER=RunAsInvoker` in the environment, from a non-elevated shell: no UAC prompt; LDPlayer and dnconsole work unelevated too, tested 2026-12-11) |
 | `KingshotAuto.exe --castle-battle` | Start and press Castle Battle (stops the cycle; joins rallies and heals on every ticked character until Stop) |
 | `dotnet test Bot.Core.Tests` | Unit tests (code only, no emulator) |
 | `dotnet test Bot.Core.IntegrationTests` | Screenshot tests: task detection on saved screenshots |
