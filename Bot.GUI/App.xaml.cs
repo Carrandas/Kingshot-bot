@@ -31,6 +31,11 @@ public partial class App : WPFApplication
 
     public App()
     {
+        // LDPlayer's dnconsole.exe/dnplayer.exe ask for administrator in their manifests; from an unelevated bot
+        // Process.Start then fails with "The requested operation requires elevation". Every process the bot starts
+        // inherits this variable and runs as the invoker instead (dnconsole works fine unelevated).
+        Environment.SetEnvironmentVariable("__COMPAT_LAYER", "RunAsInvoker");
+
         // Show a console window for log output when running a Debug build.
         #if DEBUG
         AllocConsole();
