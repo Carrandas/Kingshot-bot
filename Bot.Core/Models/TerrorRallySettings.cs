@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
@@ -27,6 +28,25 @@ namespace Bot.Core.Models
         {
             get => _useStaminaItems;
             set => Set(ref _useStaminaItems, value);
+        }
+
+        private int _modeQueues = 2;
+        private int _modeHours = 8;
+
+        /// <summary>Rally mode: own Terror rallies out at once (1-6); the other queues stay for gatherers and joins</summary>
+        [JsonPropertyName("modeQueues")]
+        public int ModeQueues
+        {
+            get => _modeQueues;
+            set => Set(ref _modeQueues, Math.Clamp(value, 1, 6));
+        }
+
+        /// <summary>Rally mode: ends by itself after this many hours (1-24), then Run on schedule starts again</summary>
+        [JsonPropertyName("modeHours")]
+        public int ModeHours
+        {
+            get => _modeHours;
+            set => Set(ref _modeHours, Math.Clamp(value, 1, 24));
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

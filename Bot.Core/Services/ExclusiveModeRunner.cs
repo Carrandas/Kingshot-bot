@@ -47,8 +47,9 @@ namespace Bot.Core.Services
         /// <param name="begin">Publishes the mode's status, runs after the cycle stopped</param>
         /// <param name="body">The mode's loop; ends by itself or throws OperationCanceledException on Stop</param>
         /// <param name="end">Clears the status; runs after the body, whatever the outcome</param>
+        /// <param name="resumeSchedule">Start Run on schedule after the mode's own end even when it wasn't running before (the Rally mode)</param>
         /// <returns>True when the mode ran to its end (not Stop, no error)</returns>
-        public async Task<bool> RunAsync(string mode, string icon, Action begin, Func<CancellationToken, Task> body, Func<Task> end)
+        public async Task<bool> RunAsync(string mode, string icon, Action begin, Func<CancellationToken, Task> body, Func<Task> end, bool resumeSchedule = false)
         {
             if (IsBusy) return false;
             _starting = true;
@@ -62,7 +63,7 @@ namespace Bot.Core.Services
                 bool finished = await RunBodyAsync(mode, icon, body, token);
                 _host.SetBusy(false);
                 await end();
-                if (finished && wasOnSchedule)
+                if (finished && (wasOnSchedule || resumeSchedule))
                 {
                     _logger.LogInfo($"{icon} {mode} over: back to Run on schedule");
                     _host.RestartSchedule();

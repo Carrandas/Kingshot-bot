@@ -13,6 +13,8 @@ This file is committed: instructions for Claude Code working on this repo.
 | `dotnet run --project Bot.GUI/Bot.GUI.csproj` | Run app |
 | `KingshotAuto.exe --schedule` / `--new-cycle` / `--once` | Start and press Run on schedule (continues the saved countdown to the next cycle, `data/cycle_next.txt`; a cycle at once when none is left) / New cycle (a cycle at once) / Run once (`--cycle` = `--schedule`; `--launch` = Launch on every instance) |
 | `KingshotAuto.exe --task MysticTrial --character llsa` | Start and press ▶ for one task on one character (name matched like the roster; runs even when the task's switch is off) |
+| `KingshotAuto.exe --rally --character Asli` | Start and press Rally mode (stops the cycle; own Terror rallies on that character, `ModeQueues` at once, until Stop or `ModeHours`) |
+| `KingshotAuto.exe --no-admin ...` | Skip the admin check (with `__COMPAT_LAYER=RunAsInvoker` in the environment, from a non-elevated shell: no UAC prompt; LDPlayer and dnconsole work unelevated too, tested 2026-12-11) |
 | `KingshotAuto.exe --castle-battle` | Start and press Castle Battle (stops the cycle; joins rallies and heals on every ticked character until Stop) |
 | `dotnet test Bot.Core.Tests` | Unit tests (code only, no emulator) |
 | `dotnet test Bot.Core.IntegrationTests` | Screenshot tests: task detection on saved screenshots |
@@ -198,6 +200,11 @@ data/                 # next to the exe, created at runtime: daily_gates.json, t
 - Clear All turns into **Quick Select** (refills the troops) once cleared: it is only tapped on a template match, and without it the run backs out instead of deploying.
 - A second search finds another Terror. Flag 8's heroes are already out with the first rally, so later rallies go without heroes (25 stamina instead of 20). Get More: the free Comforting Embrace, items only with `UseStaminaItems` (off by default).
 - Calibrated on llsa 2026-12-08 by hand: one Lv. 8 Titan Roc rally sent; the second hit "March Queue limit reached!" (an auto-join took the last queue). Bot run 2026-12-08 (`--task`, 4/6 out): 2 rallies sent, the second without heroes, then Marching 6/6.
+
+## Rally mode (beta)
+- Its own mode like Castle Battle: the Bot tab's **Rally** tab (or `--rally [--character <name>]`) stops the cycle and runs `TerrorRallyTask` passes on one character (the selected one, else the active one) until Stop or `TerrorRallySettings.ModeHours` (8). Then Run on schedule starts, also when it wasn't running (`ExclusiveModeRunner.RunAsync(resumeSchedule: true)`).
+- At most `ModeQueues` (2) own rallies out at once: `RallyModeStatus` logs the sends, `RallyModePlanner` (unit-tested) counts a rally as out for `RallyLifetime` (7 min; Asli 2026-12-11: both back within 7 min) and the task caps its rallies to the free slots. The task's Marching check (busy == total) still applies. Out of stamina: next look after 20 min; a pass that sent nothing looks again after 1 min.
+- A bear, Viking Vengeance, Castle Battle, Eternity's Reach or Blizzard Brawl that is due ends it (`MakeWayFromRallyMode` in the 30 s timer; the next tick starts the other mode). Auto-join is left as it is.
 
 ## Fishing Tournament (beta)
 - `FishingTask` (`FishingTask.cs` + `FishingTask.Rewards.cs`, screenshot tested): a scheduled event (Scheduled events list, calendar bar "Fishing", 3 days; `EventCalendar.MayRun`), once a day per character (`DailyGate`), priority 26. Entry: the city's animated "Fishing Tournament" icon (right column, matched with 3 frame templates, 0.65; a miss leaves the gate open for the next cycle) > Skip Marlin's greeting > the Fishing Tournament tab (the tab strip has two scroll states, a slow drag switches them).

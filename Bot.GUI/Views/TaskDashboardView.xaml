@@ -757,6 +757,48 @@
                     </StackPanel>
                 </Border>
             </TabItem>
+            <!-- Rally mode: Terror rallies over and over on one character -->
+            <TabItem Header="Rally">
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <Button Content="🦁  Rally mode" Background="#FFC0703A" Style="{StaticResource ActionButton}"
+                                HorizontalAlignment="Left" Margin="0,0,0,12"
+                                Command="{Binding StartRallyModeCommand}"
+                                ToolTip="Stop the cycle and send Terror rallies on the selected character (else the active one) until Stop or the hours below"/>
+                        <TextBlock Text="{Binding RallyStatusText}" Foreground="White" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,14"/>
+
+                        <StackPanel DataContext="{Binding RallySettings}">
+                            <StackPanel.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#FFCCCCCC"/>
+                                    <Setter Property="FontSize" Value="12"/>
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="0,0,6,0"/>
+                                </Style>
+                                <Style TargetType="TextBox">
+                                    <Setter Property="Width" Value="44"/>
+                                    <Setter Property="Height" Value="26"/>
+                                    <Setter Property="Margin" Value="0,0,14,0"/>
+                                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                </Style>
+                            </StackPanel.Resources>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock Text="Rallies at once"/>
+                                <TextBox Text="{Binding ModeQueues, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="March queues the mode uses for its own rallies (1-6); the others stay for gatherers and joins"/>
+                                <TextBlock Text="Hours"/>
+                                <TextBox Text="{Binding ModeHours, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="The mode ends by itself after this (1-24), then Run on schedule starts"/>
+                            </StackPanel>
+
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11"
+                                       Text="Beta: the Terror Rally task over and over (flag and stamina items on the Settings tab). A rally counts as out for 7 min; out of stamina it waits 20 min. A bear, Viking Vengeance, Castle Battle, Eternity's Reach or Blizzard Brawl that is due ends it. Auto-join is left as it is."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </TabItem>
             </TabControl>
         </Grid>
     </Grid>

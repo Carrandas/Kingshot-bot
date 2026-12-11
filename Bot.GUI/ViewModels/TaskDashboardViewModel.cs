@@ -49,6 +49,7 @@ namespace Bot.GUI.ViewModels
         public ICommand StartVikingCommand { get; }
         public ICommand StartEternitysReachCommand { get; }
         public ICommand StartBlizzardBrawlCommand { get; }
+        public ICommand StartRallyModeCommand { get; }
         public ICommand StartKingshotCommand { get; }
         public ICommand RunNewCycleCommand { get; }
         public ICommand AddGearSwapCommand { get; }
@@ -95,6 +96,8 @@ namespace Bot.GUI.ViewModels
             EternitysReachStatus.Changed += () => OnUi(RefreshReach);
             StartBlizzardBrawlCommand = new AsyncRelayCommand(_ => StartBlizzardBrawlAsync(), _ => CanStartMode(SelectedAccount != null));
             BlizzardBrawlStatus.Changed += () => OnUi(RefreshBrawl);
+            StartRallyModeCommand = new AsyncRelayCommand(_ => StartRallyModeAsync(), _ => CanStartMode(SelectedAccount != null));
+            RallyModeStatus.Changed += () => OnUi(RefreshRally);
             EventCalendar.Changed += () => OnUi(RefreshCalendar);
 
             _cycleService.OnScheduleChanged += () => OnUi(Refresh);
@@ -102,7 +105,7 @@ namespace Bot.GUI.ViewModels
 
             // Relative times ("in 12 min") go stale: redraw twice a minute
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-            timer.Tick += (_, _) => { Refresh(); RefreshBear(); RefreshViking(); RefreshReach(); RefreshBrawl(); RefreshBattle(); };
+            timer.Tick += (_, _) => { Refresh(); RefreshBear(); RefreshViking(); RefreshReach(); RefreshBrawl(); RefreshBattle(); RefreshRally(); };
             timer.Start();
 
             // A config reload refills Accounts with new objects: keep the same instance selected
@@ -136,6 +139,8 @@ namespace Bot.GUI.ViewModels
                 OnPropertyChanged(nameof(VikingSettings));
                 OnPropertyChanged(nameof(ReachSettings));
                 OnPropertyChanged(nameof(BrawlSettings));
+                OnPropertyChanged(nameof(RallySettings));
+                RefreshRally();
                 RefreshViking();
                 RefreshReach();
                 RefreshBrawl();
@@ -366,6 +371,38 @@ namespace Bot.GUI.ViewModels
             }
             BrawlStatusText = $"❄ {BlizzardBrawlStatus.Character ?? "Active character"}: window until {Local(BlizzardBrawlStatus.WindowEndsUtc!.Value)} — {BlizzardBrawlStatus.State}";
             CycleStatus = BrawlStatusText;
+        }
+
+        #endregion
+
+        #region Rally mode
+
+        /// <summary>Terror Rally settings of the selected instance (the Rally mode's queues and hours)</summary>
+        public TerrorRallySettings? RallySettings => _selectedAccount?.TerrorRallySettings;
+
+        private string _rallyStatusText = string.Empty;
+        public string RallyStatusText { get => _rallyStatusText; private set { if (_rallyStatusText != value) { _rallyStatusText = value; OnPropertyChanged(); } } }
+
+        /// <summary>The button: the selected character (null: the active one)</summary>
+        private async System.Threading.Tasks.Task StartRallyModeAsync()
+        {
+            if (_selectedAccount == null) return;
+            var run = _main.RunRallyModeAsync(_selectedAccount, _selectedCharacter?.Entry?.Name);
+            RefreshSoon();
+            await run;
+            Refresh();
+        }
+
+        /// <summary>Rally tab: while the mode runs, its character, rallies sent and state</summary>
+        private void RefreshRally()
+        {
+            if (!RallyModeStatus.IsRunning)
+            {
+                RallyStatusText = "Not running";
+                return;
+            }
+            RallyStatusText = $"🦁 {RallyModeStatus.Character ?? "Active character"}: {RallyModeStatus.Limit} at once until {Local(RallyModeStatus.EndsUtc!.Value)} — {RallyModeStatus.State}";
+            CycleStatus = RallyStatusText;
         }
 
         #endregion

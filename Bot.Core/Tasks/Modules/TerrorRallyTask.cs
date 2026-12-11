@@ -87,12 +87,16 @@ namespace Bot.Core.Tasks.Modules
             }
         }
 
-        /// <summary>Rally after rally until the queues are full, a step fails or 6 went out. Returns the count and the last outcome.</summary>
+        /// <summary>
+        /// Rally after rally until the queues are full, a step fails or 6 went out (in the Rally mode: its free slots).
+        /// Returns the count and the last outcome.
+        /// </summary>
         private async Task<(int Sent, Outcome Last)> RallyUntilFullAsync(string character, TerrorRallySettings settings, LocatorService locator, int instance, LogService logger, CancellationToken ct)
         {
             int sent = 0;
             var last = Outcome.Sent;
-            while (sent < MaxRallies)
+            int cap = Math.Min(MaxRallies, RallyModeStatus.FreeSlots(DateTime.UtcNow) ?? MaxRallies);
+            while (sent < cap)
             {
                 var marches = await ReadMarchTrackerAsync(instance, logger);
                 if (marches.Total > 0 && marches.Busy >= marches.Total)
@@ -101,8 +105,11 @@ namespace Bot.Core.Tasks.Modules
                     return (sent, Outcome.QueueFull);
                 }
                 last = await SendRallyAsync(character, settings, instance, logger, ct);
+                if (last == Outcome.NoStamina && RallyModeStatus.IsRunning) RallyModeStatus.RecordNoStamina(DateTime.UtcNow);
                 if (last != Outcome.Sent) return (sent, last);
                 sent++;
+                if (RallyModeStatus.IsRunning) RallyModeStatus.RecordSent(DateTime.UtcNow);
+                logger.LogInfo($"[{character}] Terror Rally: Marching {marches.Busy}/{marches.Total} before rally {sent}");
                 logger.LogInfo($"[{character}] Terror Rally: rally {sent} sent");
                 await locator.EnsureViewAsync(ViewType.MapView, instance, ct);   // a bubble or card can stay over the map
             }
@@ -111,7 +118,7 @@ namespace Bot.Core.Tasks.Modules
 
         private static string Describe(Outcome outcome) => outcome switch
         {
-            Outcome.Sent => $"{MaxRallies} rallies, the most per run",
+            Outcome.Sent => AllSentText(),
             Outcome.QueueFull => "every march queue is busy",
             Outcome.NoPanel => "the search panel did not open",
             Outcome.NoTerrorTile => "no Terror in the search panel",
@@ -121,6 +128,9 @@ namespace Bot.Core.Tasks.Modules
             Outcome.NoClearAll => "no Clear All on the deploy screen",
             _ => "out of stamina",
         };
+
+        private static string AllSentText() =>
+            RallyModeStatus.IsRunning ? "the Rally mode's queues are in use" : $"{MaxRallies} rallies, the most per run";
 
         /// <summary>From the map: search > Terror at the max level > its card's Rally > Hold a rally > deploy screen > Deploy</summary>
         private async Task<Outcome> SendRallyAsync(string character, TerrorRallySettings settings, int instance, LogService logger, CancellationToken ct)

@@ -526,12 +526,85 @@ namespace Bot.GUI.ViewModels
                 });
         }
 
+        /// <summary>
+        /// Rally mode: stops the cycle, then sends own Terror rallies on one character (null: the active one) over and over,
+        /// at most <see cref="TerrorRallySettings.ModeQueues"/> out at once, until Stop, the settings' hours, or another mode
+        /// (bear, Viking, ...) is due. Then Run on schedule starts (also when it wasn't running): the daily tasks go on.
+        /// </summary>
+        public async Task RunRallyModeAsync(AccountSettings account, string? character = null)
+        {
+            if (_modes.IsBusy) return;
+            var settings = account.TerrorRallySettings;
+            var endsUtc = DateTime.UtcNow.AddHours(settings.ModeHours);
+            await _modes.RunAsync("Rally mode", "🦁",
+                begin: () =>
+                {
+                    _logger.LogInfo($"🦁 Rally mode started{(character != null ? $" on {character}" : "")}: {settings.ModeQueues} Terror rallies at once, until {endsUtc.ToLocalTime():HH:mm}", category: LogCategories.UserAction);
+                    RallyModeStatus.Start(character, settings.ModeQueues, endsUtc);
+                },
+                body: token => RallyModeLoopAsync(account, character, endsUtc, token),
+                end: () =>
+                {
+                    _logger.LogInfo($"🦁 Rally mode over: {RallyModeStatus.TotalSent} Terror rallies sent");
+                    RallyModeStatus.Stop();
+                    return Task.CompletedTask;
+                },
+                resumeSchedule: true);
+        }
+
+        private async Task RallyModeLoopAsync(AccountSettings account, string? character, DateTime endsUtc, CancellationToken token)
+        {
+            while (DateTime.UtcNow < endsUtc && RallyModeStatus.EndRequestedFor == null)
+            {
+                var now = DateTime.UtcNow;
+                var next = RallyModePlanner.NextPassUtc(RallyModeStatus.Sends(), RallyModeStatus.Limit, RallyModeStatus.NoStaminaUntil, now);
+                if (next > now)
+                {
+                    RallyModeStatus.SetState($"{RallyModeStatus.TotalSent} sent; next look at {next.ToLocalTime():HH:mm}");
+                    await WaitForRallyModeAsync(next < endsUtc ? next : endsUtc, token);
+                    continue;
+                }
+
+                RallyModeStatus.SetState("sending rallies");
+                int before = RallyModeStatus.TotalSent;
+                var result = await _cycleService.RunSingleTaskAsync(account, TaskType.TerrorRally, character, token);
+                token.ThrowIfCancellationRequested();
+                _logger.LogInfo($"🦁 Rally mode pass: {result.Message}");
+                // nothing went out (queues busy, a step failed): look again a bit later instead of every minute
+                if (RallyModeStatus.TotalSent == before) await WaitForRallyModeAsync(DateTime.UtcNow + RallyModePlanner.IdleWait, token);
+            }
+            if (RallyModeStatus.EndRequestedFor is string other) _logger.LogInfo($"🦁 Rally mode ends: {other} is due");
+        }
+
+        /// <summary>Waits until <paramref name="untilUtc"/> in steps of 30 s, ending early when another mode asks for the game</summary>
+        private static async Task WaitForRallyModeAsync(DateTime untilUtc, CancellationToken token)
+        {
+            while (DateTime.UtcNow < untilUtc && RallyModeStatus.EndRequestedFor == null)
+            {
+                var left = untilUtc - DateTime.UtcNow;
+                await Task.Delay(left < TimeSpan.FromSeconds(30) ? left : TimeSpan.FromSeconds(30), token);
+            }
+        }
+
+        /// <summary>A scheduled mode may start: nothing runs, or only the Rally mode (which makes way)</summary>
+        private bool ModesBusyForSchedule => _modes.IsBusy && !RallyModeStatus.IsRunning;
+
+        /// <summary>A scheduled mode is due while the Rally mode runs: ask it to end; the next timer tick starts the other mode</summary>
+        private bool MakeWayFromRallyMode(string mode)
+        {
+            if (!RallyModeStatus.IsRunning) return false;
+            if (RallyModeStatus.EndRequestedFor == null) _logger.LogInfo($"🦁 {mode} is due: ending the Rally mode");
+            RallyModeStatus.RequestEnd(mode);
+            return true;
+        }
+
         /// <summary>Viking Vengeance on: start the mode once a known event's prep time has come (a bear or battle running first wins)</summary>
         private async Task CheckVikingScheduleAsync()
         {
-            if (_modes.IsBusy) return;
+            if (ModesBusyForSchedule) return;
             var due = VikingVengeanceMode.FindDue(ConfigVM.Accounts, DateTime.UtcNow);
             if (due.Account == null) return;
+            if (MakeWayFromRallyMode("Viking Vengeance")) return;
             await RunVikingVengeanceAsync(due.Account, due.StartUtc);
         }
 
@@ -568,9 +641,10 @@ namespace Bot.GUI.ViewModels
         /// <summary>Eternity's Reach on: start the mode once a character's prep time has come (a mode already running wins)</summary>
         private async Task CheckEternitysReachScheduleAsync()
         {
-            if (_modes.IsBusy) return;
+            if (ModesBusyForSchedule) return;
             var due = EternitysReachMode.FindDue(ConfigVM.Accounts, DateTime.UtcNow);
             if (due.Account == null) return;
+            if (MakeWayFromRallyMode("Eternity's Reach")) return;
             await RunEternitysReachAsync(due.Account, due.Character, due.StartUtc);
         }
 
@@ -606,25 +680,27 @@ namespace Bot.GUI.ViewModels
         /// <summary>Blizzard Brawl on: start the mode at a picked matchmaking window while the event runs (a mode already running wins)</summary>
         private async Task CheckBlizzardBrawlScheduleAsync()
         {
-            if (_modes.IsBusy) return;
+            if (ModesBusyForSchedule) return;
             var due = BlizzardBrawlMode.FindDue(ConfigVM.Accounts, DateTime.UtcNow);
             if (due.Account == null) return;
+            if (MakeWayFromRallyMode("Blizzard Brawl")) return;
             await RunBlizzardBrawlAsync(due.Account, due.WindowStartUtc);
         }
 
         /// <summary>Castle Battle on: start the mode once a known battle's prep time has come (a mode already running wins)</summary>
         private async Task CheckCastleScheduleAsync()
         {
-            if (_modes.IsBusy) return;
+            if (ModesBusyForSchedule) return;
             var due = CastleBattleMode.FindDue(ConfigVM.Accounts, DateTime.UtcNow);
             if (due.Account == null) return;
+            if (MakeWayFromRallyMode("Castle Battle")) return;
             await RunCastleBattleAsync(due.Account, due.StartUtc);
         }
 
         /// <summary>The Bear Hunt switch: start the mode on the first instance with it on once its bear's prep time has come</summary>
         private async Task CheckBearScheduleAsync()
         {
-            if (_modes.IsBusy && !CastleBattleStatus.IsRunning) return;
+            if (_modes.IsBusy && !CastleBattleStatus.IsRunning && !RallyModeStatus.IsRunning) return;
             // the task's switch on the Bot tab is the Bear Hunt switch; the GUI's own account objects (a reload replaces them)
             var due = BearHuntMode.FindDue(ConfigVM.Accounts, DateTime.UtcNow);
             if (due.SettingsChanged) await ConfigVM.SaveConfigIfNotApplyingAsync();
@@ -634,6 +710,7 @@ namespace Bot.GUI.ViewModels
                 _logger.LogWarning("🐻 Bear time, but the Castle Battle is running: not starting the Bear Hunt");
                 return;
             }
+            if (MakeWayFromRallyMode("Bear Hunt")) return;
             await RunBearHuntAsync(due.Account, due.StartUtc);
         }
 
@@ -720,13 +797,13 @@ namespace Bot.GUI.ViewModels
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
 
-        /// <summary>Command line switches for unattended runs: --schedule / --cycle (continue the countdown) / --new-cycle / --once, --castle-battle, --bear-hunt, --viking, --eternitys-reach, --task, --launch. Only the first one that applies runs.</summary>
+        /// <summary>Command line switches for unattended runs: --schedule / --cycle (continue the countdown) / --new-cycle / --once, --castle-battle, --bear-hunt, --viking, --eternitys-reach, --blizzard-brawl, --rally, --task, --launch. Only the first one that applies runs.</summary>
         private void AutoLaunchFromCommandLine(BotConfig config)
         {
             if (_autoLaunchDone) return;
 
             var args = Environment.GetCommandLineArgs();
-            _autoLaunchDone = TryAutoStartCycle(args) || TryAutoCastleBattle(args, config) || TryAutoBearHunt(args, config) || TryAutoViking(args, config) || TryAutoEternitysReach(args, config) || TryAutoBlizzardBrawl(args, config) || TryAutoRunTask(args, config) || TryAutoLaunchInstances(args);
+            _autoLaunchDone = TryAutoStartCycle(args) || TryAutoCastleBattle(args, config) || TryAutoBearHunt(args, config) || TryAutoViking(args, config) || TryAutoEternitysReach(args, config) || TryAutoBlizzardBrawl(args, config) || TryAutoRally(args, config) || TryAutoRunTask(args, config) || TryAutoLaunchInstances(args);
         }
 
         // "--schedule" (or the older "--cycle") presses Run on schedule (continues the countdown), "--new-cycle" starts a cycle at once, "--once" presses Run once
@@ -793,6 +870,22 @@ namespace Bot.GUI.ViewModels
                 : bearAccount.Characters.FirstOrDefault(c => CharacterRoster.SameName(c.Name, characterArg))?.Name ?? characterArg;
             _logger.LogInfo($"Auto-starting the Bear Hunt{(character != null ? $" on {character} only" : "")}{(skipPrep ? " without prep (--bear-hunt-no-prep)" : " (--bear-hunt)")}");
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () => await RunBearHuntAsync(bearAccount, null, character, skipPrep));
+            return true;
+        }
+
+        // "--rally [--character <name>]" presses Rally mode on the first instance: Terror rallies on that character (else the active one)
+        private bool TryAutoRally(string[] args, BotConfig config)
+        {
+            if (!HasArg(args, "--rally") || config.Accounts.FirstOrDefault() is not AccountSettings rallyAccount)
+            {
+                return false;
+            }
+
+            var characterArg = ArgValue(args, "--character");
+            var character = characterArg == null ? null
+                : rallyAccount.Characters.FirstOrDefault(c => CharacterRoster.SameName(c.Name, characterArg))?.Name ?? characterArg;
+            _logger.LogInfo($"Auto-starting the Rally mode{(character != null ? $" on {character}" : "")} (--rally)");
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () => await RunRallyModeAsync(rallyAccount, character));
             return true;
         }
 
