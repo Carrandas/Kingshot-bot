@@ -21,10 +21,11 @@ namespace Bot.Core.Tasks.Modules
         private static readonly Rectangle StaminaClaimArea = new(480, 350, 200, 820);
         private static readonly Point GetMoreClosePoint = new(668, 145);
         private static readonly Point StaminaRewardsExitPoint = new(360, 1240);   // under the Get More popup: no button there
-        private const int StaminaItemsPerRefill = 2;   // +10 each
+        /// <summary>Stamina items (+10 each) used per Get More; two cover a 20-stamina attack (Champion's Way, Cesares Fury)</summary>
+        private protected virtual int StaminaItemsPerRefill => 2;
 
         /// <summary>
-        /// On Get More: the free Comforting Embrace (+50), else two stamina items (+20) when <paramref name="useItems"/>; then the
+        /// On Get More: the free Comforting Embrace (+50), else <see cref="StaminaItemsPerRefill"/> stamina items when <paramref name="useItems"/>; then the
         /// popup is closed when it is still open (back on the screen under it). False when neither was possible (the popup stays open).
         /// </summary>
         private protected async Task<bool> RefillStaminaAsync(string character, bool useItems, byte[] shot, int instance, LogService logger, CancellationToken ct)

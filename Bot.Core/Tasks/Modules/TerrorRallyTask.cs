@@ -23,7 +23,7 @@ namespace Bot.Core.Tasks.Modules
     /// reached!", e.g. an auto-join took the last queue): back out and stop. Short of stamina: the free Comforting Embrace, stamina
     /// items only when ticked. Calibrated on llsa 2026-12-08 by hand: one Lv. 8 Titan Roc rally sent; the second Deploy got "March Queue limit reached!" (4 gatherers + an auto-join took the queues). Bot run the same day: 2 rallies (the second without heroes) until Marching 6/6.
     /// </summary>
-    public class TerrorRallyTask : RallyTaskBase
+    public partial class TerrorRallyTask : RallyTaskBase
     {
         public override TaskType TaskType => TaskType.TerrorRally;
         public override string Name => "Terror Rally";
@@ -48,6 +48,7 @@ namespace Bot.Core.Tasks.Modules
         // "3 min(s)" box of the Hold a rally popup: 421 green pixels with the tick, 0 in the empty boxes
         internal static readonly Rect ThreeMinBox = new(106, 563, 50, 50);
         private static readonly Point ThreeMinPoint = new(130, 587);
+        private static readonly Point SameTargetCancelPoint = new(208, 789);   // the orange Cancel of "Other Troops are marching toward the same target"
         internal const int TickPixels = 150;
         private static readonly Point TileListFrom = new(150, 900);             // drag the list back to its start (Terror is second)
         private static readonly Point TileListTo = new(600, 900);
@@ -55,9 +56,13 @@ namespace Bot.Core.Tasks.Modules
         private const int LevelTaps = 10;          // more than any level needs: the "+" stops at the cap
         private const int MaxRallies = 6;          // 6 march queues
         private const int MaxStaminaRefills = 2;
+
+        // A rally costs 20 with flag 8's hero, 25 without (the later rallies of a run): 3 items (+30) cover either in one
+        // Get More; with 2 a hero-less rally opened Get More twice (4 items, llsa 2026-12-11)
+        private protected override int StaminaItemsPerRefill => 3;
         private const int MaxTileDrags = 3;
 
-        internal enum Outcome { Sent, QueueFull, NoPanel, NoTerrorTile, NoTerror, NoHoldRally, NoDeploy, NoClearAll, NoStamina }
+        internal enum Outcome { Sent, QueueFull, NoPanel, NoTerrorTile, NoTerror, NoHoldRally, NoDeploy, NoClearAll, NoStamina, SameTarget }
 
         protected override async Task<TaskExecutionDetails> ExecuteTaskLogicAsync(AccountSettings account, LogService logger, CancellationToken cancellationToken, bool isReRun = false, IUserNotificationService? userNotifications = null)
         {
@@ -88,15 +93,15 @@ namespace Bot.Core.Tasks.Modules
         }
 
         /// <summary>
-        /// Rally after rally until the queues are full, a step fails or 6 went out (in the Rally mode: its free slots).
+        /// Rally after rally until the queues are full, a step fails or 6 went out (in the Rally mode: <see cref="RallyModePassAsync"/>).
         /// Returns the count and the last outcome.
         /// </summary>
         private async Task<(int Sent, Outcome Last)> RallyUntilFullAsync(string character, TerrorRallySettings settings, LocatorService locator, int instance, LogService logger, CancellationToken ct)
         {
+            if (RallyModeStatus.IsRunning) return await RallyModePassAsync(character, settings, locator, instance, logger, ct);
             int sent = 0;
             var last = Outcome.Sent;
-            int cap = Math.Min(MaxRallies, RallyModeStatus.FreeSlots(DateTime.UtcNow) ?? MaxRallies);
-            while (sent < cap)
+            while (sent < MaxRallies)
             {
                 var marches = await ReadMarchTrackerAsync(instance, logger);
                 if (marches.Total > 0 && marches.Busy >= marches.Total)
@@ -105,10 +110,8 @@ namespace Bot.Core.Tasks.Modules
                     return (sent, Outcome.QueueFull);
                 }
                 last = await SendRallyAsync(character, settings, instance, logger, ct);
-                if (last == Outcome.NoStamina && RallyModeStatus.IsRunning) RallyModeStatus.RecordNoStamina(DateTime.UtcNow);
                 if (last != Outcome.Sent) return (sent, last);
                 sent++;
-                if (RallyModeStatus.IsRunning) RallyModeStatus.RecordSent(DateTime.UtcNow);
                 logger.LogInfo($"[{character}] Terror Rally: Marching {marches.Busy}/{marches.Total} before rally {sent}");
                 logger.LogInfo($"[{character}] Terror Rally: rally {sent} sent");
                 await locator.EnsureViewAsync(ViewType.MapView, instance, ct);   // a bubble or card can stay over the map
@@ -116,18 +119,21 @@ namespace Bot.Core.Tasks.Modules
             return (sent, last);
         }
 
-        private static string Describe(Outcome outcome) => outcome switch
+        private static readonly System.Collections.Generic.Dictionary<Outcome, string> OutcomeTexts = new()
         {
-            Outcome.Sent => AllSentText(),
-            Outcome.QueueFull => "every march queue is busy",
-            Outcome.NoPanel => "the search panel did not open",
-            Outcome.NoTerrorTile => "no Terror in the search panel",
-            Outcome.NoTerror => "the search found no Terror",
-            Outcome.NoHoldRally => "no Hold a rally popup",
-            Outcome.NoDeploy => "no deploy screen",
-            Outcome.NoClearAll => "no Clear All on the deploy screen",
-            _ => "out of stamina",
+            [Outcome.QueueFull] = "every march queue is busy",
+            [Outcome.NoPanel] = "the search panel did not open",
+            [Outcome.NoTerrorTile] = "no Terror in the search panel",
+            [Outcome.NoTerror] = "the search found no Terror",
+            [Outcome.NoHoldRally] = "no Hold a rally popup",
+            [Outcome.NoDeploy] = "no deploy screen",
+            [Outcome.NoClearAll] = "no Clear All on the deploy screen",
+            [Outcome.NoStamina] = "out of stamina",
+            [Outcome.SameTarget] = "other troops are marching to that Terror",
         };
+
+        private static string Describe(Outcome outcome) =>
+            outcome == Outcome.Sent ? AllSentText() : OutcomeTexts[outcome];
 
         private static string AllSentText() =>
             RallyModeStatus.IsRunning ? "the Rally mode's queues are in use" : $"{MaxRallies} rallies, the most per run";
@@ -249,7 +255,8 @@ namespace Bot.Core.Tasks.Modules
                 var shot = await TakeScreenshotAsync(instance, logger);
                 if (shot == null) continue;
                 bool stamina = IsStaminaPopup(shot, instance, logger);
-                if (!stamina && !MatchScreenshot(shot, DeployTemplate, DeployButtonArea, Threshold, instance, logger).found) return Outcome.Sent;
+                if (!stamina && !MatchScreenshot(shot, DeployTemplate, DeployButtonArea, Threshold, instance, logger).found)
+                    return IsDeployDimmed(shot) ? await LeaveSameTargetAsync(character, instance, logger, ct) : Outcome.Sent;
                 if (!stamina) break;
                 if (attempt == MaxStaminaRefills || !await RefillStaminaAsync(character, settings.UseStaminaItems, shot, instance, logger, ct))
                 {
@@ -269,6 +276,34 @@ namespace Bot.Core.Tasks.Modules
         {
             await ClickAsync(instance, logger, BackPoint);
             await Task.Delay(1500, ct);
+        }
+
+        /// <summary>
+        /// The "Confirmation" popup after Deploy: "Other Troops are marching toward the same target. Deploy anyway?" (llsa
+        /// 2026-12-11, another rally already heads to this Terror). The rally isn't sent: Cancel (left; Confirm on the right would
+        /// send it), then Back off the deploy screen; the next search finds another Terror.
+        /// </summary>
+        private async Task<Outcome> LeaveSameTargetAsync(string character, int instance, LogService logger, CancellationToken ct)
+        {
+            logger.LogInfo($"[{character}] Terror Rally: {Describe(Outcome.SameTarget)}, cancelled");
+            await ClickAsync(instance, logger, SameTargetCancelPoint);
+            await Task.Delay(1500, ct);
+            await LeaveDeployScreenAsync(instance, logger, ct);
+            return Outcome.SameTarget;
+        }
+
+        // the Deploy button (teal, hue 80-100): value 198-205 on the deploy screen, 133 under a popup (Get More, "Other Troops are marching ...")
+        private static readonly Rect DeployButtonColourArea = new(420, 1180, 260, 70);
+        private const double DimmedDeployMaxValue = 170;
+
+        /// <summary>The deploy screen under a popup: its Deploy button still teal, but darkened</summary>
+        internal static bool IsDeployDimmed(byte[] shot)
+        {
+            using var image = Cv2.ImDecode(shot, ImreadModes.Color);
+            using var region = new Mat(image, DeployButtonColourArea);
+            using var hsv = region.CvtColor(ColorConversionCodes.BGR2HSV);
+            var mean = Cv2.Mean(hsv);
+            return mean.Val0 is > 80 and < 100 && mean.Val1 > 80 && mean.Val2 < DimmedDeployMaxValue;
         }
 
         private async Task<Outcome> StepFailedAsync(string character, Outcome outcome, int instance, LogService logger)

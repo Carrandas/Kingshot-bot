@@ -12,6 +12,24 @@ namespace Bot.Core.IntegrationTests
     {
         private static readonly LogService Logger = new(0);
 
+        // A popup over the deploy screen dims its Deploy button (vs 198-205): "Other Troops are marching toward the same
+        // target. Deploy anyway?" after Deploy (llsa 2026-12-11), and Get More
+        [TestCase("terror-same-target.png", true)]
+        [TestCase("terror-deploy-under-getmore.png", true)]
+        [TestCase("terror-deploy.png", false)]
+        [TestCase("terror-deploy-cleared.png", false)]
+        [TestCase("rallymode-marching-two-own.png", false)]
+        public void DeployDimmed(string screenshot, bool expected) =>
+            Assert.That(TerrorRallyTask.IsDeployDimmed(Fixtures.Load(screenshot)), Is.EqualTo(expected));
+
+        // Rally mode: own rallies in the Marching panel = teal icon + eye button (llsa 2026-12-11, confirmed in the game)
+        [TestCase("rallymode-marching-own-and-join.png", 1)]   // own "Rallying" (teal) above a joined one (beige)
+        [TestCase("rallymode-marching-two-own.png", 2)]        // own rally marching to X:841 Y:791 (lion) + own "Rallying"
+        [TestCase("castle-march-rallying.png", 0)]             // a joined castle rally
+        [TestCase("eternitysreach-marching-6of6.png", 0)]      // gathering (teal, return arrow), returning and attacking marches
+        public void OwnRallies(string screenshot, int expected) =>
+            Assert.That(new TerrorRallyTask().CountOwnRallies(Fixtures.Load(screenshot), 0, Logger), Is.EqualTo(expected));
+
         [TestCase("terror-search-panel.png", true)]    // Terror selected, Lv. 8
         [TestCase("terror-card.png", true)]            // the panel stays under the card
         [TestCase("terror-hold-rally.png", false)]

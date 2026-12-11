@@ -570,8 +570,8 @@ namespace Bot.GUI.ViewModels
                 var result = await _cycleService.RunSingleTaskAsync(account, TaskType.TerrorRally, character, token);
                 token.ThrowIfCancellationRequested();
                 _logger.LogInfo($"🦁 Rally mode pass: {result.Message}");
-                // nothing went out (queues busy, a step failed): look again a bit later instead of every minute
-                if (RallyModeStatus.TotalSent == before) await WaitForRallyModeAsync(DateTime.UtcNow + RallyModePlanner.IdleWait, token);
+                // a pass waits on the map itself; only a failed step that sent nothing waits a bit before the next try
+                if (!result.Success && RallyModeStatus.TotalSent == before) await WaitForRallyModeAsync(DateTime.UtcNow + RallyModePlanner.IdleWait, token);
             }
             if (RallyModeStatus.EndRequestedFor is string other) _logger.LogInfo($"🦁 Rally mode ends: {other} is due");
         }
