@@ -47,7 +47,8 @@ namespace Bot.GUI.Views
         public MainWindow()
         {
             // Check if running as administrator
-            if (!IsRunningAsAdministrator())
+            // --no-admin: start without elevation (e.g. from a non-admin shell, with __COMPAT_LAYER=RunAsInvoker)
+            if (!IsRunningAsAdministrator() && !Environment.GetCommandLineArgs().Contains("--no-admin"))
             {
                 ShowAdministratorRequired();
                 return;
