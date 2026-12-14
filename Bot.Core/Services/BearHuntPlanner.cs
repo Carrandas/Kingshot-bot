@@ -112,13 +112,33 @@ namespace Bot.Core.Services
             };
         }
 
-        /// <summary>Every character calls its troops home once; then switch to the first one and wait there for the bear</summary>
+        /// <summary>In the prep: another character's marches are only looked at while there is time to switch there and back before the bear</summary>
+        public static readonly TimeSpan PrepSwitchReserve = TimeSpan.FromMinutes(2);
+
+        /// <summary>
+        /// Every character calls its troops home once; then the ones with marches still out are looked at again
+        /// (<see cref="BearHuntStatus.Entry.MarchesLookUtc"/>), and the first character waits for the bear
+        /// </summary>
         private static Pick PickInPrep(DateTime nowUtc, DateTime startUtc, IReadOnlyList<string> order, Func<string, BearHuntStatus.Entry?> state, string? current)
         {
             var unprepared = order.FirstOrDefault(n => state(n)?.Prepared != true);
             if (unprepared != null) return new Pick(unprepared, TimeSpan.Zero);
+            var look = NextMarchesLook(nowUtc, startUtc, order, state);
+            if (look.Name != null) return new Pick(look.Name, Positive(Min(look.AtUtc, startUtc) - nowUtc));
             bool onFirst = current != null && CharacterRoster.SameName(current, order[0]);
             return new Pick(order[0], onFirst ? startUtc - nowUtc : TimeSpan.Zero);
+        }
+
+        /// <summary>The character whose marches are looked at next; shortly before the bear only the first one</summary>
+        private static (string? Name, DateTime AtUtc) NextMarchesLook(DateTime nowUtc, DateTime startUtc, IReadOnlyList<string> order, Func<string, BearHuntStatus.Entry?> state)
+        {
+            int candidates = startUtc - nowUtc > PrepSwitchReserve ? order.Count : 1;
+            return order.Take(candidates)
+                .Select(n => (Name: (string?)n, AtUtc: state(n)?.MarchesLookUtc))
+                .Where(c => c.AtUtc != null)
+                .Select(c => (c.Name, AtUtc: c.AtUtc!.Value))
+                .OrderBy(c => c.AtUtc)
+                .FirstOrDefault();
         }
 
         private static Pick PickWhileRunning(DateTime nowUtc, DateTime startUtc, BearHuntSettings settings,
@@ -174,6 +194,8 @@ namespace Bot.Core.Services
         }
 
         private static DateTime Max(DateTime a, DateTime b) => a > b ? a : b;
+
+        private static DateTime Min(DateTime a, DateTime b) => a < b ? a : b;
 
         private static TimeSpan Positive(TimeSpan span) => span > TimeSpan.Zero ? span : TimeSpan.Zero;
     }

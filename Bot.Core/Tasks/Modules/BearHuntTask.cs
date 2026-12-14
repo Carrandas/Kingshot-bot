@@ -97,14 +97,9 @@ namespace Bot.Core.Tasks.Modules
                     return TaskExecutionDetails.Succeeded(restored);
                 }
                 var stage = BearHuntPlanner.StageAt(DateTime.UtcNow, start, settings);
-                var state = BearHuntStatus.Get(character);
                 var parts = new List<string>();
 
-                if ((stage is BearHuntStage.Prep or BearHuntStage.Running) && state?.Prepared != true)
-                {
-                    parts.Add(await PrepareAsync(character, settings, locator, instance, logger, cancellationToken));
-                    await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
-                }
+                parts.Add(await PrepStepAsync(stage, character, settings, locator, instance, logger, cancellationToken));
                 if (stage == BearHuntStage.Running)
                 {
                     parts.Add(await RunBearAsync(character, start, settings, locator, instance, logger, cancellationToken));
@@ -120,6 +115,20 @@ namespace Bot.Core.Tasks.Modules
                 logger.LogError($"[{character}] Bear Hunt: {ex.Message}");
                 return TaskExecutionDetails.Failed(ex.Message);
             }
+        }
+
+        /// <summary>The prep when it wasn't done yet (also when joining in late), else a look at marches still out; "" when there is nothing to prepare</summary>
+        private async Task<string> PrepStepAsync(BearHuntStage stage, string character, BearHuntSettings settings, LocatorService locator,
+            int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            if (stage is not (BearHuntStage.Prep or BearHuntStage.Running)) return "";
+            var state = BearHuntStatus.Get(character);
+            string result;
+            if (state?.Prepared != true) result = await PrepareAsync(character, settings, locator, instance, logger, cancellationToken);
+            else if (stage == BearHuntStage.Prep && state.MarchesLookUtc != null) result = await CheckMarchesHomeAsync(character, instance, logger, cancellationToken);
+            else return "";
+            await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
+            return result;
         }
 
         /// <summary>The name the status uses: the active character, or the instance's name when the roster was never scanned (as the runner)</summary>
@@ -143,6 +152,7 @@ namespace Bot.Core.Tasks.Modules
                 await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
             }
 
+            await RecallLeftoversAsync(character, locator, instance, logger, cancellationToken);
             // the own rally does not take one of the march queues (own rally + 6 joins, the user on 2026-11-10): no queue is kept free for it
             int joined = await JoinRalliesAsync(character, settings, instance, logger, cancellationToken);
             await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
@@ -169,10 +179,40 @@ namespace Bot.Core.Tasks.Modules
             string marches = await RecallMarchesAsync(character, instance, logger, cancellationToken);
             await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
             string pets = await UsePetBuffsAsync(character, instance, logger, cancellationToken);
+            await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
             BearHuntStatus.MarkPrepared(character);
+            await CheckMarchesHomeAsync(character, instance, logger, cancellationToken);
             string summary = string.Join("; ", new[] { gear, autoJoin, marches, pets }.Where(p => p.Length > 0));
             logger.LogInfo($"[{character}] Bear Hunt: prepared ({summary})");
             return summary;
+        }
+
+        private static readonly TimeSpan MarchesLookInterval = TimeSpan.FromSeconds(30);
+
+        /// <summary>
+        /// On the map, after the prep's recall: marches still out are recalled again and looked at every 30 s until the bear.
+        /// Asli on 2026-12-12: 4 gatherers sent, the prep recalled 3, and 4/6 marches were out when the bear started.
+        /// </summary>
+        private async Task<string> CheckMarchesHomeAsync(string character, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            var tracker = await ReadMarchTrackerAsync(instance, logger);
+            if (tracker.Busy > 0) await SaveStepScreenshotAsync("marches-out", instance, logger);   // beta: what the panel shows
+            // also without a readable count (0/0): the return arrows are found by template
+            string again = await RecallMarchesAsync(character, instance, logger, cancellationToken);
+            bool home = tracker.Busy == 0 && again == NoMarchesToRecall;
+            BearHuntStatus.LookAtMarches(character, home ? null : DateTime.UtcNow + MarchesLookInterval);
+            string result = home ? "all marches home" : $"{tracker.Busy} march(es) out ({tracker.FirstRow}), {again}";
+            logger.LogInfo($"[{character}] Bear Hunt: {result}");
+            return result;
+        }
+
+        /// <summary>During the bear: a gatherer the prep missed still blocks a queue for the joins (rallies have no return arrow and stay)</summary>
+        private async Task RecallLeftoversAsync(string character, LocatorService locator, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            string recalled = await RecallMarchesAsync(character, instance, logger, cancellationToken);
+            if (recalled == NoMarchesToRecall) return;
+            logger.LogInfo($"[{character}] Bear Hunt: {recalled} during the bear");
+            await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
         }
 
         /// <summary>The character's gear swaps: to the bear heroes in the prep (<paramref name="toBear"/>), back to the normal ones after the bear. "" when it has none.</summary>

@@ -28,7 +28,7 @@ namespace Bot.Core.Services
     public static class BearHuntStatus
     {
         public sealed record Entry(string Character, BearHuntPhase Phase, string Detail, DateTime UpdatedUtc,
-            bool Prepared, int OwnRallies, DateTime? OwnBackUtc, int Joins, DateTime? FullUntilUtc, int OwnFailures = 0)
+            bool Prepared, int OwnRallies, DateTime? OwnBackUtc, int Joins, DateTime? FullUntilUtc, int OwnFailures = 0, DateTime? MarchesLookUtc = null)
         {
             public static Entry New(string character) => new(character, BearHuntPhase.Waiting, "", DateTime.UtcNow, false, 0, null, 0, null);
         }
@@ -79,6 +79,10 @@ namespace Bot.Core.Services
             Update(character, e => e with { Phase = phase, Detail = detail });
 
         public static void MarkPrepared(string character) => Update(character, e => e with { Prepared = true, Phase = BearHuntPhase.Prepared, Detail = "" });
+
+        /// <summary>Marches still out in the prep: look (and recall) again at <paramref name="nextLookUtc"/>; null: all home</summary>
+        public static void LookAtMarches(string character, DateTime? nextLookUtc) =>
+            Update(character, e => e with { MarchesLookUtc = nextLookUtc, Detail = nextLookUtc == null ? "" : "marches still out" });
 
         public static void OwnRallySent(string character, DateTime backUtc) =>
             Update(character, e => e with { OwnRallies = e.OwnRallies + 1, OwnBackUtc = backUtc, OwnFailures = 0, Phase = BearHuntPhase.OwnRallyOut, Detail = $"back ~{backUtc.ToLocalTime():HH:mm:ss}" });

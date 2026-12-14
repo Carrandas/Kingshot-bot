@@ -130,6 +130,7 @@ namespace Bot.Core.Tasks.Modules
         private static readonly Rectangle RecallTitleArea = new Rectangle(200, 400, 320, 100);
         private static readonly System.Drawing.Point RecallConfirmPoint = new System.Drawing.Point(512, 789);
         private const int MaxRecalls = 8;
+        protected const string NoMarchesToRecall = "no marches to recall";
 
         /// <summary>
         /// Every Marching panel row with a return arrow (gathering, reinforcing) > Recall squad? > Confirm, on the map.
@@ -153,7 +154,7 @@ namespace Bot.Core.Tasks.Modules
                 await Task.Delay(1500, cancellationToken);
                 recalled++;
             }
-            return recalled > 0 ? $"recalled {recalled} marches" : "no marches to recall";
+            return recalled > 0 ? $"recalled {recalled} marches" : NoMarchesToRecall;
         }
 
         /// <summary>Waits on the map until the Marching tracker shows no march out (it hides when none is); false after <paramref name="timeout"/></summary>

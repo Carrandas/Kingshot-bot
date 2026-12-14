@@ -82,6 +82,39 @@ namespace Bot.Core.Tests
             });
         }
 
+        private void MarchesOut(string name, DateTime lookUtc) => _state[name] = _state[name] with { MarchesLookUtc = lookUtc };
+
+        [Test]
+        public void Prep_MarchesStillOut_LooksAgainBeforeTheBear()
+        {
+            // Asli on 2026-12-12: prepared at 13:52, nothing looked at her marches again until the bear at 14:00
+            Set("Asli");
+            Set("llsa");
+            MarchesOut("Asli", At(-6, 30));
+            Assert.Multiple(() =>
+            {
+                Assert.That(Pick(At(-6), "Asli"), Is.EqualTo(new BearHuntPlanner.Pick("Asli", TimeSpan.FromSeconds(30))));
+                Assert.That(Pick(At(-5), "Asli"), Is.EqualTo(new BearHuntPlanner.Pick("Asli", TimeSpan.Zero)));
+            });
+            // a look after the start: the bear comes first
+            MarchesOut("Asli", At(0, 20));
+            Assert.That(Pick(At(0, -10), "Asli"), Is.EqualTo(new BearHuntPlanner.Pick("Asli", TimeSpan.FromSeconds(10))));
+        }
+
+        [Test]
+        public void Prep_OtherCharactersMarches_OnlyWithTimeToSwitchBack()
+        {
+            Set("Asli");
+            Set("llsa");
+            MarchesOut("llsa", At(-6));
+            Assert.Multiple(() =>
+            {
+                Assert.That(Pick(At(-5), "Asli").Character, Is.EqualTo("llsa"));
+                Assert.That(Pick(At(-2), "llsa"), Is.EqualTo(new BearHuntPlanner.Pick("Asli", TimeSpan.Zero)), "back to the first one for the bear");
+                Assert.That(Pick(At(-1), "Asli"), Is.EqualTo(new BearHuntPlanner.Pick("Asli", TimeSpan.FromMinutes(1))));
+            });
+        }
+
         [Test]
         public void Prep_EveryCharacterOnce_ThenWaitOnTheFirst()
         {
