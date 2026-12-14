@@ -5,6 +5,7 @@ using Bot.Core.Utils;
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -17,6 +18,10 @@ namespace Bot.Core.Tasks.Modules
     /// "Today's Challenges Completed", then the Daily Milestone chest (1/3/5 wins) is claimed. Once a day (the
     /// challenges reset at 00:00 UTC). Never taps Edit Squad, the formations or Battle Report.
     /// Calibrated on llsa, 2026-11-19 (10 challenges: 6 wins, 4 defeats).
+    /// Sign-up: on the event's first day (a Sunday: the 2026-12-13 event, calendar bar Sun-Fri) each character must register,
+    /// else the page reads "You did not register for the event and cannot participate." for the whole event; the task then
+    /// leaves it alone until the bar's last day (<see cref="EventRunGate"/>). Registering itself is not built yet: the
+    /// sign-up page hasn't been seen (an unknown page saves logs/screenshots/governorduel/unknown-*.png).
     /// </summary>
     public class GovernorDuelTask : BaseTaskWithCommonPatterns, IScheduledTask
     {
@@ -30,11 +35,13 @@ namespace Bot.Core.Tasks.Modules
         internal const string TapToCloseTemplate = "tap-to-close.png";  // "Tap any blank space to close" under a fight's result
         internal const string CompletedTemplate = "completed.png";      // "Today's Challenges" where the button was
         internal const string RewardsTemplate = "rewards.png";          // "Rewards" banner of a claimed chest
+        internal const string NotRegisteredTemplate = "not-registered.png";  // "You did not register for the event ..." (1.00; <= 0.29 elsewhere)
 
         internal static readonly Rectangle TitleArea = new(0, 190, 400, 90);
         internal static readonly Rectangle ButtonArea = new(180, 1130, 360, 120);
         internal static readonly Rectangle TapToCloseArea = new(120, 1140, 480, 100);
         internal static readonly Rectangle RewardsArea = new(200, 260, 320, 120);
+        internal static readonly Rectangle NotRegisteredArea = new(40, 1100, 640, 170);
         private static readonly Point BlankSpot = new(360, 1235);       // under "Tap any blank space to close"
         private static readonly Point MilestoneChest = new(634, 305);   // chest over "5/5" at the top right
         private static readonly Point FirstMilestone = new(190, 480);   // the "1" chest of the popup: a tap claims every lit chest
@@ -47,9 +54,14 @@ namespace Bot.Core.Tasks.Modules
 
         private enum Screen { Unknown, Challenge, FindOpponent, Result, Completed }
 
-        public DateTime? GetNextRunUtc(string accountKey, AccountSettings account) => DailyGate.NextRunUtc(TaskType, accountKey);
+        public DateTime? GetNextRunUtc(string accountKey, AccountSettings account) =>
+            EventRunGate.NextRunUtc(TaskType, accountKey, DateTime.UtcNow) ?? DailyGate.NextRunUtc(TaskType, accountKey);
 
-        public void ClearSchedule(string accountKey) => DailyGate.Clear(TaskType, accountKey);
+        public void ClearSchedule(string accountKey)
+        {
+            DailyGate.Clear(TaskType, accountKey);
+            EventRunGate.Clear(TaskType, accountKey);
+        }
 
         protected override async Task<TaskExecutionDetails> ExecuteTaskLogicAsync(AccountSettings account, LogService logger, CancellationToken cancellationToken, bool isReRun = false, IUserNotificationService? userNotifications = null)
         {
@@ -58,6 +70,7 @@ namespace Bot.Core.Tasks.Modules
                 int instance = account.InstanceNumber;
                 string accountKey = Schedule.AccountKey(AccountDetectionTask.GetCachedAccountId(instance), account);
                 if (DailyGate.DoneToday(TaskType, accountKey)) return TaskExecutionDetails.SkippedBecause("Already done today");
+                if (EventRunGate.Done(TaskType, accountKey, DateTime.UtcNow)) return TaskExecutionDetails.SkippedBecause("Not registered for this Governor Duel");
                 if (!EventCalendar.MayRun(TaskType, DateTime.UtcNow))
                 {
                     DailyGate.MarkDone(TaskType, accountKey);
@@ -91,11 +104,25 @@ namespace Bot.Core.Tasks.Modules
                 return "Governor Duel not running, checking again after the daily reset";
             }
 
+            if ((await MatchAsync(NotRegisteredTemplate, NotRegisteredArea, Threshold, instance, logger)).found)
+            {
+                var until = EventLastDay();
+                EventRunGate.MarkDone(TaskType, accountKey, until);
+                return $"not registered for this event (sign-up is on its first day, a Sunday); leaving it until {until:ddd dd/MM}";
+            }
+
             var (challenges, done) = await ChallengeUntilDoneAsync(instance, logger, ct);
             if (!done) return $"{challenges} challenge(s), stopped on an unknown screen; trying again next cycle";
             bool claimed = await ClaimMilestonesAsync(instance, logger, ct);
             DailyGate.MarkDone(TaskType, accountKey);
             return $"{challenges} challenge(s), today's challenges completed{(claimed ? ", milestone rewards claimed" : "")}";
+        }
+
+        /// <summary>The calendar bar's last day (cut at the view's end, so a gate that ends early only means one more look); 2 days on without a bar</summary>
+        private static DateTime EventLastDay()
+        {
+            var today = DateTime.UtcNow.Date;
+            return EventCalendar.For(TaskType.GovernorDuel).FirstOrDefault(e => today >= e.FirstDay && today <= e.LastDay)?.LastDay ?? today.AddDays(2);
         }
 
         private async Task<bool> IsOnDuelTabAsync(int instance, LogService logger) =>
@@ -135,6 +162,7 @@ namespace Bot.Core.Tasks.Modules
                 }
             }
             logger.LogWarning($"Governor Duel: stopped after {challenges} challenge(s) without reaching the completed screen");
+            await SaveDebugScreenshotAsync(instance, logger, $"unknown-{DateTime.Now:yyMMdd-HHmmss}.png", "screenshots/governorduel");   // beta: e.g. the Sunday sign-up page
             return (challenges, false);
         }
 
@@ -173,6 +201,9 @@ namespace Bot.Core.Tasks.Modules
 
         internal bool IsDuelTab(byte[] shot, int instance, LogService logger) =>
             MatchScreenshot(shot, TitleTemplate, TitleArea, Threshold, instance, logger).found;
+
+        internal bool IsNotRegistered(byte[] shot, int instance, LogService logger) =>
+            MatchScreenshot(shot, NotRegisteredTemplate, NotRegisteredArea, Threshold, instance, logger).found;
 
         internal bool IsRewards(byte[] shot, int instance, LogService logger) =>
             MatchScreenshot(shot, RewardsTemplate, RewardsArea, Threshold, instance, logger).found;

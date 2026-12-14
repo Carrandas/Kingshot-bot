@@ -21,6 +21,7 @@ namespace Bot.Core.IntegrationTests
         [TestCase("governorduel-tab-strip.png", "Unknown")]            // Strongest Governor tab
         [TestCase("governorduel-rewards.png", "Unknown")]              // milestone rewards popup
         [TestCase("town-ilsa-events-dot.png", "Unknown")]
+        [TestCase("governorduel-not-registered.png", "Unknown")]   // the loop never sees it: checked before
         public void Screen(string screenshot, string expected) =>
             Assert.That(new GovernorDuelTask().Classify(Fixtures.Load(screenshot), 0, Logger), Is.EqualTo(expected));
 
@@ -32,6 +33,7 @@ namespace Bot.Core.IntegrationTests
         [TestCase("governorduel-challenge.png", true)]
         [TestCase("governorduel-completed.png", true)]
         [TestCase("governorduel-tab-strip.png", false)]
+        [TestCase("governorduel-not-registered.png", true)]
         public void Title(string screenshot, bool expected) =>
             Assert.That(new GovernorDuelTask().IsDuelTab(Fixtures.Load(screenshot), 0, Logger), Is.EqualTo(expected));
 
@@ -39,5 +41,15 @@ namespace Bot.Core.IntegrationTests
         [TestCase("governorduel-completed.png", false)]
         public void Rewards(string screenshot, bool expected) =>
             Assert.That(new GovernorDuelTask().IsRewards(Fixtures.Load(screenshot), 0, Logger), Is.EqualTo(expected));
+
+        /// <summary>"You did not register for the event and cannot participate." (llsa 2026-12-14, sign-up missed on Sunday 12-13)</summary>
+        [TestCase("governorduel-not-registered.png", true)]
+        [TestCase("governorduel-challenge.png", false)]
+        [TestCase("governorduel-find-opponent.png", false)]
+        [TestCase("governorduel-completed.png", false)]
+        [TestCase("governorduel-result-defeat.png", false)]
+        [TestCase("town-ilsa-events-dot.png", false)]
+        public void NotRegistered(string screenshot, bool expected) =>
+            Assert.That(new GovernorDuelTask().IsNotRegistered(Fixtures.Load(screenshot), 0, Logger), Is.EqualTo(expected));
     }
 }

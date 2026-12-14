@@ -66,7 +66,7 @@ namespace Bot.Core.Tasks.Modules
             var shot = await WaitForGetMoreAsync(instance, logger, cancellationToken);
             if (shot == null)
             {
-                await SaveDebugScreenshotAsync(instance, logger, "no-get-more.png", "collectvip");
+                await SaveDebugScreenshotAsync(instance, logger, "no-get-more.png", "screenshots/collectvip");
                 return "VIP time: the Get More popup did not open, nothing bought";
             }
 
@@ -86,7 +86,7 @@ namespace Bot.Core.Tasks.Modules
             var left = ParseTimeLeft(text);
             if (left == null)
             {
-                await SaveDebugScreenshotAsync(instance, logger, "time-left-unread.png", "collectvip");
+                await SaveDebugScreenshotAsync(instance, logger, "time-left-unread.png", "screenshots/collectvip");
                 return $"VIP time left unreadable ('{text}'), nothing bought";
             }
             if (!ShouldBuy(left)) return $"VIP time left {Format(left.Value)}, nothing bought";
@@ -94,7 +94,7 @@ namespace Bot.Core.Tasks.Modules
             var buy = FindThirtyDayBuy(shot, instance, logger);
             if (buy == null)
             {
-                await SaveDebugScreenshotAsync(instance, logger, "no-30d-row.png", "collectvip");
+                await SaveDebugScreenshotAsync(instance, logger, "no-30d-row.png", "screenshots/collectvip");
                 return $"VIP time left {Format(left.Value)}, but the 30d / 10,000 row was not found: nothing bought";
             }
 
@@ -107,7 +107,7 @@ namespace Bot.Core.Tasks.Modules
             if (leftAfter != null && leftAfter.Value > left.Value + TimeSpan.FromDays(29))
                 return $"bought 30d VIP Time (10,000 gems): {Format(left.Value)} > {Format(leftAfter.Value)} left";
 
-            await SaveDebugScreenshotAsync(instance, logger, "after-buy.png", "collectvip");
+            await SaveDebugScreenshotAsync(instance, logger, "after-buy.png", "screenshots/collectvip");
             return $"tapped Buy & Use (30d, 10,000 gems) with {Format(left.Value)} left; the new time was not confirmed";
         }
 
