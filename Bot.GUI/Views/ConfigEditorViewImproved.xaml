@@ -1139,6 +1139,19 @@
                                             </StackPanel>
                                         </Border>
 
+                                        <!-- Collect VIP Settings -->
+                                        <Border Style="{StaticResource CardStyle}"
+                                                Visibility="{Binding SelectedAccount.EnabledTasks,
+                                                            Converter={StaticResource TaskTypeToVisibilityConverter},
+                                                            ConverterParameter=CollectVip}">
+                                            <StackPanel>
+                                                <TextBlock Text="Collect VIP" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                                <CheckBox Content="Buy 30-day VIP (10,000 gems) when VIP is not active"
+                                                          IsChecked="{Binding SelectedAccount.VipSettings.Buy30DayVip}"
+                                                          ToolTip="On every character of this instance: when the VIP screen shows VIP inactive, the run buys the 30-day VIP for 10,000 gems. Off by default."/>
+                                            </StackPanel>
+                                        </Border>
+
                                         <!-- Auto Build Settings -->
                                         <Border Style="{StaticResource CardStyle}"
                                                 Visibility="{Binding SelectedAccount.EnabledTasks, 

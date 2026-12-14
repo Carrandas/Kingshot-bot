@@ -83,6 +83,7 @@ namespace Bot.Core.Models
             TerrorRallySettings = new TerrorRallySettings();
             CesaresFurySettings = new CesaresFurySettings();
             TruegoldCrucibleSettings = new TruegoldCrucibleSettings();
+            VipSettings = new VipSettings();
             CastleBattleSettings = new CastleBattleSettings();
             BearHuntSettings = new BearHuntSettings();
             VikingVengeanceSettings = new VikingVengeanceSettings();
@@ -100,6 +101,7 @@ namespace Bot.Core.Models
             TerrorRallySettings.PropertyChanged += (sender, e) => OnPropertyChanged($"TerrorRallySettings.{e.PropertyName}");
             CesaresFurySettings.PropertyChanged += (sender, e) => OnPropertyChanged($"CesaresFurySettings.{e.PropertyName}");
             TruegoldCrucibleSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"TruegoldCrucibleSettings.{e.PropertyName}");
+            VipSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"VipSettings.{e.PropertyName}");
         }
         
         private string _accountName = string.Empty;
@@ -222,6 +224,9 @@ namespace Bot.Core.Models
 
         [JsonPropertyName("truegoldCrucibleSettings")]
         public TruegoldCrucibleSettings TruegoldCrucibleSettings { get; set; }
+
+        [JsonPropertyName("vipSettings")]
+        public VipSettings VipSettings { get; set; }
 
         [JsonPropertyName("castleBattleSettings")]
         public CastleBattleSettings CastleBattleSettings { get; set; }

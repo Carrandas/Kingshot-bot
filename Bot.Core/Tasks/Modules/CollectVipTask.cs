@@ -16,7 +16,7 @@ using System.Linq;
 
 namespace Bot.Core.Tasks.Modules
 {
-    public class CollectVipTask : BaseTaskWithCommonPatterns, IScheduledTask
+    public partial class CollectVipTask : BaseTaskWithCommonPatterns, IScheduledTask
     {
         public override TaskType TaskType => TaskType.CollectVip;
         public override string Name => "Collect Vip";
@@ -108,6 +108,14 @@ namespace Bot.Core.Tasks.Modules
 
                 await Task.Delay(500, cancellationToken); // Wait for close to process
 
+                // Step 7.5: buy 30 days of VIP time when less than a day is left (spends gems: only with the setting)
+                string vipTime = "";
+                if (account.VipSettings.Buy30DayVip)
+                {
+                    vipTime = await BuyVipTimeIfDueAsync(account, logger, cancellationToken);
+                    logger.LogInfo($"[{account.AccountName}] {vipTime}");
+                }
+
                 // Step 8: Click deploy back button
                 logger.LogInfo($"[{account.AccountName}] Looking for deploy back button...");
                 if (!await FindAndClickButtonImageAsync("deploy-back.png", account.InstanceNumber, logger))
@@ -121,7 +129,7 @@ namespace Bot.Core.Tasks.Modules
                 logger.LogInfo($"[{account.AccountName}] VIP Rewards: {(vipRewardsClicked ? "Collected" : "Not found")}, VIP Rewards 2: {(vipRewards2Clicked ? "Collected" : "Not found")}; next run after the 00:00 UTC reset");
 
                 logger.LogInfo($"[{account.AccountName}] VIP collection process completed successfully");
-                return TaskExecutionDetails.Succeeded();
+                return TaskExecutionDetails.Succeeded(vipTime);
             }
             catch (OperationCanceledException)
             {
