@@ -47,6 +47,15 @@ namespace Bot.Core.Tasks.Modules
         /// <summary>Buy when the time left is known and under a day</summary>
         internal static bool ShouldBuy(TimeSpan? left) => left != null && left.Value < BuyBelow;
 
+        /// <summary>Step 7.5 of the run: only with the setting on (it spends gems); "" when off</summary>
+        private async Task<string> BuyVipTimeIfSetAsync(AccountSettings account, LogService logger, CancellationToken cancellationToken)
+        {
+            if (!account.VipSettings.Buy30DayVip) return "";
+            string result = await BuyVipTimeIfDueAsync(account, logger, cancellationToken);
+            logger.LogInfo($"[{account.AccountName}] {result}");
+            return result;
+        }
+
         /// <summary>From the VIP screen: open Get More, buy the 30d VIP Time when due, close the popup. Returns what happened.</summary>
         private async Task<string> BuyVipTimeIfDueAsync(AccountSettings account, LogService logger, CancellationToken cancellationToken)
         {

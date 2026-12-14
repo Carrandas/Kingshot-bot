@@ -109,12 +109,7 @@ namespace Bot.Core.Tasks.Modules
                 await Task.Delay(500, cancellationToken); // Wait for close to process
 
                 // Step 7.5: buy 30 days of VIP time when less than a day is left (spends gems: only with the setting)
-                string vipTime = "";
-                if (account.VipSettings.Buy30DayVip)
-                {
-                    vipTime = await BuyVipTimeIfDueAsync(account, logger, cancellationToken);
-                    logger.LogInfo($"[{account.AccountName}] {vipTime}");
-                }
+                string vipTime = await BuyVipTimeIfSetAsync(account, logger, cancellationToken);
 
                 // Step 8: Click deploy back button
                 logger.LogInfo($"[{account.AccountName}] Looking for deploy back button...");
