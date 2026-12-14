@@ -131,6 +131,16 @@ namespace Bot.Core.Tests
         }
 
         [Test]
+        public void HeldUntil_NextBarOrNotScheduled()
+        {
+            var read = Week(On("Brew Workshop", 4, 6));
+            Assert.That(EventCalendar.HeldUntil(TaskType.AlchemyJunction, Wednesday, read), Is.EqualTo(Monday.AddDays(4)), "Friday's bar");
+            Assert.That(EventCalendar.HeldUntil(TaskType.AlchemyJunction, Wednesday.AddDays(2), read), Is.Null, "on the bar");
+            Assert.That(EventCalendar.HeldUntil(TaskType.BlizzardBrawl, Wednesday, read), Is.EqualTo(DateTime.MaxValue), "no bar");
+            Assert.That(EventCalendar.HeldUntil(TaskType.BlizzardBrawl, Wednesday, null), Is.Null, "no read");
+        }
+
+        [Test]
         public void MayRun_TasksWithoutABarAlwaysRun() =>
             Assert.That(EventCalendar.MayRun(TaskType.Arena, Wednesday, Week()), Is.True);
 

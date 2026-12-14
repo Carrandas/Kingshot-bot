@@ -130,6 +130,19 @@ namespace Bot.Core.Services
             return found.Count > 0 && found.Any(e => nowUtc.Date >= e.FirstDay && nowUtc.Date <= e.LastDay);
         }
 
+        /// <summary>
+        /// For the dashboard's next run: null when <see cref="MayRun(TaskType, DateTime)"/> lets the task run today; else the
+        /// first later day of its event in the read, or <see cref="DateTime.MaxValue"/> when the read has none (not scheduled)
+        /// </summary>
+        public static DateTime? HeldUntil(TaskType task, DateTime nowUtc) => HeldUntil(task, nowUtc, Current);
+
+        internal static DateTime? HeldUntil(TaskType task, DateTime nowUtc, CalendarRead? read)
+        {
+            if (MayRun(task, nowUtc, read)) return null;
+            var later = Find(read!, BarNames[task]).Where(e => e.FirstDay > nowUtc.Date).Select(e => e.FirstDay).ToList();
+            return later.Count > 0 ? later.Min() : DateTime.MaxValue;
+        }
+
         /// <summary>The calendar bars of the task's event in the saved read (empty when unknown)</summary>
         public static IReadOnlyList<CalendarEvent> For(TaskType task) =>
             BarNames.TryGetValue(task, out var name) && Current != null ? Find(Current, name) : Array.Empty<CalendarEvent>();

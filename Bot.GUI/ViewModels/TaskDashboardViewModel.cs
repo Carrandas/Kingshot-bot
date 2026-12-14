@@ -771,10 +771,18 @@ namespace Bot.GUI.ViewModels
             if (row.IsRunningNow) { row.NextRunText = "running now"; return; }
             if (!row.Enabled || !characterEnabled) { row.NextRunText = "not in the cycle"; return; }
 
-            DateTime? gate = key != null && _taskManager.GetTask(row.Type) is IScheduledTask scheduled
-                ? scheduled.GetNextRunUtc(key, account) : null;
+            // An event task the calendar holds back: from its next bar's day, or not at all when the read has none
+            var held = EventCalendar.HeldUntil(row.Type, DateTime.UtcNow);
+            if (held == DateTime.MaxValue) { row.NextRunText = "not scheduled (not on the calendar)"; return; }
+
+            var gate = Later(NextGateUtc(row.Type, account, key), held);
             row.NextRunText = BuildNextRunText(gate, cycleRunning, nextCycle);
         }
+
+        private DateTime? NextGateUtc(TaskType type, AccountSettings account, string? key) =>
+            key != null && _taskManager.GetTask(type) is IScheduledTask scheduled ? scheduled.GetNextRunUtc(key, account) : null;
+
+        private static DateTime? Later(DateTime? a, DateTime? b) => a == null || (b != null && b > a) ? b : a;
 
         private static string BuildNextRunText(DateTime? gate, bool cycleRunning, DateTime? nextCycle)
         {
