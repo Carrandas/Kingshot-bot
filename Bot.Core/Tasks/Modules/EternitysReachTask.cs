@@ -104,10 +104,11 @@ namespace Bot.Core.Tasks.Modules
             if (signedUp == null)
             {
                 // the tab outside the event day (or after the last slot): nothing to sign up for
-                await SaveDebugScreenshotAsync(instance, logger, $"tab-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "eternitysreach"));
+                // also the tab after the battle ("All challenges completed for this season"): the Copper Ore rewards wait here
+                string claimed = await ClaimRewardsAsync(instance, logger, ct);
                 DailyGate.MarkDone(TaskType, accountKey);
                 settings.SetStart(character, null);
-                return "no sign-up on the tab today";
+                return $"no sign-up on the tab today; {claimed}";
             }
             if (signedUp == false)
             {

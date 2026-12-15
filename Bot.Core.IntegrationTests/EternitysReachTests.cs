@@ -95,6 +95,42 @@ namespace Bot.Core.IntegrationTests
         public void Soldier_AlreadyTargeted(string screenshot, bool targeted) =>
             Assert.That(EternitysReachTask.IsTargeted(Fixtures.Load(screenshot)), Is.EqualTo(targeted));
 
+        // the EXP flask's red dot = a skill is ready (llsa 2026-12-15: 270/500 XP with skill 1 not learned yet);
+        // none at 0 XP (countdown) or with all five learned (2300/2300)
+        [TestCase("er-dot-270xp.png", true)]
+        [TestCase("er-b3.png", false)]
+        [TestCase("er-dot-all-learned.png", false)]
+        public void SkillDot_WhenASkillIsReady(string screenshot, bool ready) =>
+            Assert.That(EternitysReachTask.HasSkillDot(Fixtures.Load(screenshot)), Is.EqualTo(ready));
+
+        // the tab's Rewards button after the battle (llsa 2026-12-15): red dot while Copper Ore milestones wait
+        [TestCase("er-tab-rewards-dot.png", true)]
+        [TestCase("er-tab-no-dot.png", false)]
+        [TestCase("er-reward-details.png", false)]
+        [TestCase("er-battle-ended.png", false)]
+        public void RewardsDot_WhenMilestonesWait(string screenshot, bool waiting) =>
+            Assert.That(EternitysReachTask.HasRewardsDot(Fixtures.Load(screenshot)), Is.EqualTo(waiting));
+
+        [TestCase("er-reward-details.png", true)]
+        [TestCase("er-reward-details-claimed.png", true)]
+        [TestCase("er-tab-rewards-dot.png", false)]
+        [TestCase("er-battle-ended.png", false)]
+        public void RewardDetails_Popup(string screenshot, bool shown) =>
+            Assert.That(new EternitysReachTask().IsRewardDetails(Fixtures.Load(screenshot), 0, Logger), Is.EqualTo(shown));
+
+        // Claim All (240,1035) while milestones wait; nothing once all are claimed (the 150,000 row "Not achieved")
+        [Test]
+        public void RewardDetails_ClaimAll()
+        {
+            var rect = new EternitysReachTask().FindClaim(Fixtures.Load("er-reward-details.png"), 0, Logger);
+            Assert.That(rect, Is.Not.Null);
+            Assert.That(rect!.Value.Y, Is.InRange(1020, 1050));
+        }
+
+        [Test]
+        public void RewardDetails_NothingLeftToClaim() =>
+            Assert.That(new EternitysReachTask().FindClaim(Fixtures.Load("er-reward-details-claimed.png"), 0, Logger), Is.Null);
+
         [Test]
         public void SlotRow_NoSuchSlot() =>
             Assert.That(EternitysReachTask.FindSlotRow(Fixtures.Load("eternitysreach-slots.png"), TimeSpan.FromHours(20)), Is.EqualTo(-1));

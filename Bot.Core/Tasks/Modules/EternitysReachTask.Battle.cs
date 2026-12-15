@@ -28,6 +28,7 @@ namespace Bot.Core.Tasks.Modules
         private static readonly TimeSpan EnterWindow = TimeSpan.FromMinutes(10);     // after the start: still enter
         private static readonly TimeSpan EndGrace = TimeSpan.FromMinutes(6);         // ~2:30 countdown + the result card
         private static readonly TimeSpan SkillRetry = TimeSpan.FromSeconds(60);
+        private static readonly TimeSpan SkillDotRetry = TimeSpan.FromSeconds(10);  // the red dot stays up after a failed try
 
         // templates 0.98-1.00 on their screen, <= 0.57 elsewhere (measured on the 2026-12-01 battle)
         private const string EnterTemplate = "enter.png";                  // cyan "Enter" on the tab at the start
@@ -120,6 +121,7 @@ namespace Bot.Core.Tasks.Modules
 
             var (sent, skills, ended) = await PlayAsync(character, entered.Value, account.EternitysReachSettings.EventLength, instance, logger, ct);
             string result = $"sent {sent} attacks, learned {skills} skills{(ended ? "" : ", no result card seen")}";
+            if (ended) result += "; " + await ClaimRewardsAfterBattleAsync(instance, logger, ct);
             logger.LogInfo($"[{character}] Eternity's Reach: {result}");
             EternitysReachStatus.SetState(result);
             await locator.EnsureViewAsync(ViewType.BaseView, instance, ct);
@@ -189,6 +191,7 @@ namespace Bot.Core.Tasks.Modules
             var deadline = startUtc + length + EndGrace;
             int sent = 0, skills = 0;
             var nextSkillTry = DateTime.UtcNow + SkillRetry;
+            var lastSkillTry = DateTime.MinValue;
             while (DateTime.UtcNow < deadline)
             {
                 await WaitIfPausedAsync(ct);
@@ -208,10 +211,11 @@ namespace Bot.Core.Tasks.Modules
                     continue;
                 }
 
-                if (skills < SkillPath.Length && DateTime.UtcNow >= nextSkillTry)
+                if (skills < SkillPath.Length && SkillTryDue(screenshot, nextSkillTry, lastSkillTry))
                 {
                     skills += await LearnSkillsAsync(character, skills, instance, logger, ct);
-                    nextSkillTry = DateTime.UtcNow + SkillRetry;
+                    lastSkillTry = DateTime.UtcNow;
+                    nextSkillTry = lastSkillTry + SkillRetry;
                     EternitysReachStatus.SetState($"hunting: {sent} attacks, {skills} skills");
                     continue;
                 }
@@ -225,6 +229,39 @@ namespace Bot.Core.Tasks.Modules
                 await Task.Delay(3000, ct);
             }
             return (sent, skills, false);
+        }
+
+        /// <summary>
+        /// Time to open the skills: the EXP flask's red dot (a skill can be learned) or the minute's fallback. Kills give
+        /// copper only once skill 1 is learned; with the minute alone llsa learned it at 450 XP instead of 200 (2026-12-15).
+        /// </summary>
+        private static bool SkillTryDue(byte[] screenshot, DateTime nextTry, DateTime lastTry) =>
+            DateTime.UtcNow >= nextTry || (DateTime.UtcNow >= lastTry + SkillDotRetry && HasSkillDot(screenshot));
+
+        // the red dot at the EXP flask's top right (63-78, 927-941): ~190 red pixels with it, 0 without
+        private static readonly OpenCvSharp.Rect SkillDotArea = new(50, 915, 45, 40);
+        private const int MinSkillDotPixels = 60;
+
+        /// <summary>True when the battlefield's EXP flask carries its red dot: a Frontier Skill is ready to learn</summary>
+        internal static bool HasSkillDot(byte[] screenshot) => CountRedDotPixels(screenshot, SkillDotArea) >= MinSkillDotPixels;
+
+        /// <summary>The bright saturated red pixels (a notification dot) in an area</summary>
+        internal static int CountRedDotPixels(byte[] screenshot, OpenCvSharp.Rect area)
+        {
+            using var lease = DecodedScreenshotCache.Acquire(screenshot);
+            var hsv = lease.HsvChannels;
+            using var h = new OpenCvSharp.Mat(hsv[0], area);
+            using var s = new OpenCvSharp.Mat(hsv[1], area);
+            using var v = new OpenCvSharp.Mat(hsv[2], area);
+            using var low = h.InRange(0, 8);
+            using var high = h.InRange(172, 180);
+            using var red = new OpenCvSharp.Mat();
+            OpenCvSharp.Cv2.BitwiseOr(low, high, red);
+            using var sat = s.InRange(150, 255);
+            using var bright = v.InRange(150, 255);
+            OpenCvSharp.Cv2.BitwiseAnd(red, sat, red);
+            OpenCvSharp.Cv2.BitwiseAnd(red, bright, red);
+            return OpenCvSharp.Cv2.CountNonZero(red);
         }
 
         /// <summary>Search > the card's Attack > (Confirm the "unlimited" note) > Deploy; false when nothing was sent (queues full, not started)</summary>
