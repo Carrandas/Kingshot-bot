@@ -30,6 +30,13 @@ namespace Bot.Core.Tasks.Modules
         private const double ThirtyDayBuyThreshold = 0.92;
         private static readonly Rectangle BuyColumn = new(470, 340, 220, 600);
         private static readonly TimeSpan BuyBelow = TimeSpan.FromHours(24);
+        // Buy & Use opens "Purchase: Confirm to spend 10,000 gems to purchase this item?" with an orange "10,000" button
+        // (llsa 2026-12-15; unconfirmed, nothing was bought). Text and button 1.00 there, <= 0.42 on the other screenshots.
+        private const double PurchaseThreshold = 0.9;
+        // Lapsed VIP (llsa 2026-12-15): "VIP Time left / Locked" (grey) instead of "Ends in: ..."; 1.00 there, <= 0.64 elsewhere
+        private const double LockedThreshold = 0.9;
+        private static readonly Rectangle PurchaseTextArea = new(100, 480, 520, 160);
+        private static readonly Rectangle PurchaseConfirmArea = new(180, 720, 360, 140);
 
         private static readonly Regex DaysPattern = new(@"(\d+)\s*d", RegexOptions.None, RegexTimeouts.Default);
         private static readonly Regex ClockPattern = new(@"(\d{1,2})[:.](\d{2})[:.](\d{2})", RegexOptions.None, RegexTimeouts.Default);
@@ -83,7 +90,7 @@ namespace Bot.Core.Tasks.Modules
         {
             int instance = account.InstanceNumber;
             string text = ReadEndsIn(shot, logger);
-            var left = ParseTimeLeft(text);
+            var left = ParseTimeLeft(text) ?? (IsVipLocked(shot, instance, logger) ? TimeSpan.Zero : null);
             if (left == null)
             {
                 await SaveDebugScreenshotAsync(instance, logger, "time-left-unread.png", "screenshots/collectvip");
@@ -101,6 +108,7 @@ namespace Bot.Core.Tasks.Modules
             logger.LogInfo($"[{account.AccountName}] VIP time left {Format(left.Value)}: buying 30d VIP Time for 10,000 gems");
             await ClickCenterInRectAsync(instance, logger, buy.Value);
             await Task.Delay(2000, cancellationToken);
+            await ConfirmPurchaseAsync(account, logger, cancellationToken);
 
             var after = await TakeScreenshotAsync(instance, logger);
             var leftAfter = after != null && IsGetMore(after, instance, logger) ? ParseTimeLeft(ReadEndsIn(after, logger)) : null;
@@ -109,6 +117,26 @@ namespace Bot.Core.Tasks.Modules
 
             await SaveDebugScreenshotAsync(instance, logger, "after-buy.png", "screenshots/collectvip");
             return $"tapped Buy & Use (30d, 10,000 gems) with {Format(left.Value)} left; the new time was not confirmed";
+        }
+
+        /// <summary>Taps the Purchase popup's 10,000 gems button when the popup asks for 10,000 gems (never "Don't show this again")</summary>
+        private async Task ConfirmPurchaseAsync(AccountSettings account, LogService logger, CancellationToken cancellationToken)
+        {
+            int instance = account.InstanceNumber;
+            var confirm = FindPurchaseConfirm(await TakeScreenshotAsync(instance, logger), instance, logger);
+            if (confirm == null) return;
+            logger.LogInfo($"[{account.AccountName}] Purchase popup: confirming 10,000 gems");
+            await ClickCenterInRectAsync(instance, logger, confirm.Value);
+            await Task.Delay(2000, cancellationToken);
+        }
+
+        /// <summary>The Purchase popup's 10,000 gems button, when the popup's text asks for 10,000 gems; null otherwise</summary>
+        internal Rectangle? FindPurchaseConfirm(byte[]? screenshot, int instance, LogService logger)
+        {
+            if (screenshot == null) return null;
+            var text = Match(screenshot, "vip-purchase-text.png", PurchaseThreshold, PurchaseTextArea, instance, logger);
+            var button = Match(screenshot, "vip-purchase-confirm.png", PurchaseThreshold, PurchaseConfirmArea, instance, logger);
+            return text.found && button.found ? button.rect : null;
         }
 
         private static string Format(TimeSpan t) => t.Days > 0 ? $"{t.Days}d {t:hh\\:mm}" : t.ToString(@"hh\:mm\:ss");
@@ -129,6 +157,10 @@ namespace Bot.Core.Tasks.Modules
         /// <summary>The "VIP Time left" title of the Get More popup (1.00 there, &lt;= 0.53 on the VIP and profile screens)</summary>
         internal bool IsGetMore(byte[]? screenshot, int instance, LogService logger) =>
             screenshot != null && Match(screenshot, "vip-time-left.png", 0.9, TimeLeftTitleArea, instance, logger).found;
+
+        /// <summary>The Get More popup of a lapsed VIP: "Locked" where the "Ends in" time is</summary>
+        internal bool IsVipLocked(byte[] screenshot, int instance, LogService logger) =>
+            Match(screenshot, "vip-locked.png", LockedThreshold, EndsInArea, instance, logger).found;
 
         /// <summary>The 30d row's Buy &amp; Use button: the label and the 10,000 button matched on the same row; null otherwise</summary>
         internal Rectangle? FindThirtyDayBuy(byte[] screenshot, int instance, LogService logger)
