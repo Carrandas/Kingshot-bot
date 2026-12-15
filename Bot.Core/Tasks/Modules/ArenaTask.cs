@@ -321,10 +321,18 @@ namespace Bot.Core.Tasks.Modules
             }
         }
 
-        internal sealed record Opponent(int Row, string Text, long? Power, bool Weaker, string Name = "");
+        internal sealed record Opponent(int Row, string Text, long? Power, bool Weaker, string Name = "", string Tag = "");
 
         // The opponent's name ("[KFC]llsa", "Common Guardsman"), dark grey above the power: y 312-345 for the first row
         private const int NameDy = -52, NameHeight = 44, NameX = 150, NameWidth = 430;
+        // The tag alone ("[KFC]", the line's first ~110 px), read again at scale 3: the whole line read "[KFC]LordOfTheWings"
+        // as "REC LordOfTheWings" (2026-12-15) and he was fought
+        private const int TagWidth = 110;
+        private const string TagWhitelist = "[]()|ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+        /// <summary>The opponent carries our tag in either read (a stray extra hit only skips a stranger)</summary>
+        internal static bool IsAllianceMember(Opponent opponent, string tag) =>
+            CharacterRoster.HasAllianceTag(opponent.Name, tag) || CharacterRoster.HasAllianceTag(opponent.Tag, tag);
 
         /// <summary>The opponents we may fight: everyone, or everyone without our alliance tag (<paramref name="skipTag"/>)</summary>
         private async Task<List<Opponent>> ReadTargetsAsync(int instance, LogService logger, string? skipTag)
@@ -332,7 +340,9 @@ namespace Bot.Core.Tasks.Modules
             var screenshot = await TakeScreenshotAsync(instance, logger);
             if (screenshot == null) return new List<Opponent>();
             var opponents = ReadOpponents(screenshot);
-            return skipTag == null ? opponents : opponents.Where(o => !CharacterRoster.HasAllianceTag(o.Name, skipTag)).ToList();
+            if (skipTag != null)
+                logger.LogInfo($"Arena: tags {string.Join(", ", opponents.Select(o => $"'{o.Tag}'{(IsAllianceMember(o, skipTag) ? " (ours)" : "")}"))}");
+            return skipTag == null ? opponents : opponents.Where(o => !IsAllianceMember(o, skipTag)).ToList();
         }
 
         /// <summary>
@@ -344,7 +354,11 @@ namespace Bot.Core.Tasks.Modules
             using var image = Cv2.ImDecode(screenshot, ImreadModes.Color);
             var ocrs = PowerOcrModes.Select(mode => MaskedTextOcr.Engine(mode.Scale, mode.Psm, PowerWhitelist)).ToList();
             for (int row = 0; row < Rows; row++)
-                opponents.Add(ReadOpponent(image, row, ocrs) with { Name = ReadName(image, FirstRowY + row * RowStep) });
+                opponents.Add(ReadOpponent(image, row, ocrs) with
+                {
+                    Name = ReadName(image, FirstRowY + row * RowStep),
+                    Tag = ReadTag(image, FirstRowY + row * RowStep),
+                });
             return opponents;
         }
 
@@ -382,6 +396,16 @@ namespace Bot.Core.Tasks.Modules
         /// <summary>The name line, dark text on the beige row, in white on black</summary>
         private static string ReadName(Mat image, int y) =>
             MaskedTextOcr.Read(image, new Rectangle(NameX, y + NameDy, NameWidth, NameHeight), new Scalar(0, 0, 0), new Scalar(180, 255, 130), null);
+
+        /// <summary>The name line's first characters (the alliance tag) at scale 3</summary>
+        private static string ReadTag(Mat image, int y)
+        {
+            var roi = new Rect(NameX, y + NameDy, TagWidth, NameHeight).Intersect(new Rect(0, 0, image.Width, image.Height));
+            using var region = new Mat(image, roi);
+            using var hsv = region.CvtColor(ColorConversionCodes.BGR2HSV);
+            using var mask = hsv.InRange(new Scalar(0, 0, 0), new Scalar(180, 255, 130));
+            return MaskedTextOcr.Recognize(MaskedTextOcr.Engine(3, Tesseract.PageSegMode.SingleLine, TagWhitelist), mask).Trim();
+        }
 
         /// <summary>
         /// The glyphs of the mask redrawn with a gap between each: the font sets "1", "." and "M" so tight that

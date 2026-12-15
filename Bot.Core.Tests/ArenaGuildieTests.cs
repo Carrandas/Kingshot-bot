@@ -24,5 +24,14 @@ namespace Bot.Core.Tests
         [TestCase("", false)]
         public void IsAllianceMember(string name, bool member) =>
             Assert.That(CharacterRoster.HasAllianceTag(name, "KFC"), Is.EqualTo(member));
+
+        // the full line misread the tag ("REC LordOfTheWings", 2026-12-15): the tag-only read still counts
+        [TestCase("REC LordOfTheWings", "[KFC]", true)]
+        [TestCase("[KFC]LordOfTheWings", "REC", true)]
+        [TestCase("REC LordOfTheWings", "REC", false)]
+        [TestCase("[KOH Eagle", "[KOH]", false)]
+        public void ArenaOpponent_TagInEitherRead(string name, string tag, bool member) =>
+            Assert.That(Bot.Core.Tasks.Modules.ArenaTask.IsAllianceMember(
+                new Bot.Core.Tasks.Modules.ArenaTask.Opponent(0, "", null, true, name, tag), "KFC"), Is.EqualTo(member));
     }
 }
