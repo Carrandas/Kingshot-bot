@@ -21,7 +21,7 @@ namespace Bot.Core.Tasks.Modules
     /// team flag > Deploy, until no march is free. Recall: call the troops home after the event.
     /// The member popup has a red Remove (kick) next to Squad Help: only the matched Squad Help is ever tapped.
     /// </summary>
-    public class VikingVengeanceTask : RallyTaskBase
+    public partial class VikingVengeanceTask : RallyTaskBase
     {
         public override TaskType TaskType => TaskType.VikingVengeance;
         public override string Name => "Viking Vengeance";
@@ -57,9 +57,14 @@ namespace Bot.Core.Tasks.Modules
 
         protected override async Task<TaskExecutionDetails> ExecuteTaskLogicAsync(AccountSettings account, LogService logger, CancellationToken cancellationToken, bool isReRun = false, IUserNotificationService? userNotifications = null)
         {
-            if (!VikingStatus.IsRunning) return TaskExecutionDetails.SkippedBecause("Runs in the Viking Vengeance mode only");
             int instance = account.InstanceNumber;
             string character = account.Characters.Count == 0 ? account.AccountName : CharacterRoster.GetActiveName(instance) ?? account.AccountName;
+            if (!VikingStatus.IsRunning)
+            {
+                // by hand (▶ / --task) outside the mode: only the event's rewards
+                if (!RunByHand.Value) return TaskExecutionDetails.SkippedBecause("Runs in the Viking Vengeance mode only");
+                return TaskExecutionDetails.Succeeded(await ClaimRewardsFromBaseAsync(account, character, logger, cancellationToken));
+            }
             try
             {
                 var locator = new LocatorService(logger, account, TaskType);
@@ -67,8 +72,10 @@ namespace Bot.Core.Tasks.Modules
                 string recalled = await RecallMarchesAsync(character, instance, logger, cancellationToken);
                 if (VikingStatus.Phase == VikingPhase.Recall)
                 {
-                    VikingStatus.SetState(character, recalled);
-                    return TaskExecutionDetails.Succeeded(recalled);
+                    // after the event: the Defense Point rewards wait on the event tab
+                    string afterEvent = $"{recalled}; {await ClaimRewardsFromBaseAsync(account, character, logger, cancellationToken)}";
+                    VikingStatus.SetState(character, afterEvent);
+                    return TaskExecutionDetails.Succeeded(afterEvent);
                 }
 
                 VikingStatus.SetState(character, "waiting for the troops");

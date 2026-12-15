@@ -70,7 +70,9 @@ namespace Bot.Core.Tasks
             {
                 var tab = await MatchAsync(tabTemplate, EventsTabStripArea, threshold, instance, logger);
                 if (tab.found) return tab.rect;
-                await SwipeAsync(instance, logger, new Point(620, 150), new Point(360, 150), 1500);
+                // from x 500, not 620: near the strip's end a drag from 620 no longer moved it, so the Viking
+                // Vengeance tab (after Bear Hunt) stayed cut off at the right edge (llsa 2026-12-15)
+                await SwipeAsync(instance, logger, new Point(500, 150), new Point(240, 150), 1500);
                 await Task.Delay(800, ct);
             }
             return null;
