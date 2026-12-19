@@ -37,6 +37,7 @@ namespace Bot.Core.Models
         private int _prepMinutes = 10;
         private int _eventMinutes = 30;
         private List<EternitysReachEntry> _entries = new();
+        private DateTime? _nextEventDayUtc;
 
         /// <summary>Start the mode by itself before a character's battle, and sign the characters up in the cycle</summary>
         [JsonPropertyName("enabled")]
@@ -49,6 +50,14 @@ namespace Bot.Core.Models
         /// <summary>The battle's length</summary>
         [JsonPropertyName("eventMinutes")]
         public int EventMinutes { get => _eventMinutes; set => Set(ref _eventMinutes, value); }
+
+        /// <summary>The event day (00:00 UTC) the map's Task List last showed ("Read events"); null = not seen there</summary>
+        [JsonPropertyName("nextEventDayUtc")]
+        public DateTime? NextEventDayUtc
+        {
+            get => _nextEventDayUtc;
+            set => Set(ref _nextEventDayUtc, value.HasValue ? DateTime.SpecifyKind(value.Value.Date, DateTimeKind.Utc) : null);
+        }
 
         [JsonPropertyName("entries")]
         public List<EternitysReachEntry> Entries

@@ -65,6 +65,8 @@ namespace Bot.Core.Tasks.Modules
                 if (!settings.Enabled && !RunByHand.Value) return TaskExecutionDetails.SkippedBecause("Eternity's Reach is off");
                 string accountKey = Schedule.AccountKey(AccountDetectionTask.GetCachedAccountId(instance), account);
                 if (DailyGate.DoneToday(TaskType, accountKey)) return TaskExecutionDetails.SkippedBecause("Already done today");
+                if (!RunByHand.Value && !IsEventDay(DateTime.UtcNow, settings.NextEventDayUtc))
+                    return TaskExecutionDetails.SkippedBecause("Not an Eternity's Reach day (Task List / every other Tuesday)");
 
                 var locator = new LocatorService(logger, account, TaskType);
                 await locator.EnsureViewAsync(ViewType.BaseView, instance, cancellationToken);
@@ -85,7 +87,34 @@ namespace Bot.Core.Tasks.Modules
         }
 
         public DateTime? GetNextRunUtc(string accountKey, AccountSettings account) =>
-            DailyGate.DoneToday(TaskType, accountKey) ? DateTime.UtcNow.Date.AddDays(1) : null;
+            NextCheckUtc(DateTime.UtcNow, DailyGate.DoneToday(TaskType, accountKey), account.EternitysReachSettings.NextEventDayUtc);
+
+        // A battle day seen in the game (llsa's 14:00 battle; 2026-12-15 too). Without a Task List row the event is expected
+        // every other Tuesday from it. The calendar shows the event only as an unlabelled icon, so EventCalendar can't tell its days.
+        private static readonly DateTime KnownEventDay = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        private const int EventPeriodDays = 14;
+
+        /// <summary>
+        /// The event day (UTC): the day the map's Task List showed (<paramref name="taskListDay"/>, "Read events"), or every
+        /// other Tuesday counted from <see cref="KnownEventDay"/>
+        /// </summary>
+        internal static bool IsEventDay(DateTime utc, DateTime? taskListDay) =>
+            taskListDay?.Date == utc.Date || DaysToFortnightDay(utc) == 0;
+
+        private static int DaysToFortnightDay(DateTime utc)
+        {
+            int sinceLast = (((utc.Date - KnownEventDay).Days % EventPeriodDays) + EventPeriodDays) % EventPeriodDays;
+            return (EventPeriodDays - sinceLast) % EventPeriodDays;
+        }
+
+        /// <summary>Next look at the tab: now (null) on an event day not done yet, else the next event day 00:00 UTC</summary>
+        internal static DateTime? NextCheckUtc(DateTime nowUtc, bool doneToday, DateTime? taskListDay)
+        {
+            if (IsEventDay(nowUtc, taskListDay) && !doneToday) return null;
+            int days = DaysToFortnightDay(nowUtc);
+            var next = nowUtc.Date.AddDays(days == 0 ? EventPeriodDays : days);
+            return taskListDay?.Date > nowUtc.Date && taskListDay.Value.Date < next ? taskListDay.Value.Date : next;
+        }
 
         public void ClearSchedule(string accountKey) => DailyGate.Clear(TaskType, accountKey);
 

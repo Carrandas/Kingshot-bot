@@ -644,7 +644,9 @@ namespace Bot.Core.Tasks.Modules
             if (viking != null) account.VikingVengeanceSettings.NextVikingUtc = viking;
             var castle = BearHuntSchedule.NextCastleBattle(items, now, account.CastleBattleSettings.EventLength);
             if (castle != null) account.CastleBattleSettings.NextBattleUtc = castle;
-            logger.LogInfo($"Bear Hunt: Task List read ({items.Count} rows): Trap 1 {FormatBear(trap1)}, Trap 2 {FormatBear(trap2)}, Viking Vengeance {FormatBear(viking)}, Castle Battle {FormatBear(castle)}");
+            var eternity = BearHuntSchedule.NextEternitysReachDay(items, now);
+            if (eternity != null) account.EternitysReachSettings.NextEventDayUtc = eternity;
+            logger.LogInfo($"Bear Hunt: Task List read ({items.Count} rows): Trap 1 {FormatBear(trap1)}, Trap 2 {FormatBear(trap2)}, Viking Vengeance {FormatBear(viking)}, Castle Battle {FormatBear(castle)}, Eternity's Reach {FormatBear(eternity)}");
             var next = settings.NextBearUtc;
             if (next == null)
             {

@@ -20,6 +20,8 @@ namespace Bot.Core.Services
         private static readonly Regex VikingRegex = new(@"vik[il1]ng", RegexOptions.IgnoreCase, RegexTimeouts.Default);
         // "Castle Battle" (not "Sanctuary Battle", the other battle rows)
         private static readonly Regex CastleRegex = new(@"cast[il1]e\s*batt", RegexOptions.IgnoreCase, RegexTimeouts.Default);
+        // "Eternity's Reach" (the row's wording is not confirmed yet: any "etern" title counts)
+        private static readonly Regex EternityRegex = new(@"etern", RegexOptions.IgnoreCase, RegexTimeouts.Default);
         // OCR reads the trap's "1" as l, I or | now and then
         private static readonly Regex BearRegex = new(@"bear.*trap\s*([12lI|])", RegexOptions.IgnoreCase, RegexTimeouts.Default);
 
@@ -38,6 +40,13 @@ namespace Bot.Core.Services
         /// <summary>The earliest "Viking Vengeance" row that is not over yet (the row's wording is not confirmed yet: any "viking" title counts)</summary>
         public static DateTime? NextViking(IEnumerable<TaskListItem> items, DateTime nowUtc, TimeSpan eventLength) =>
             NextEvent(items, nowUtc, eventLength, VikingTime);
+
+        /// <summary>
+        /// The day (00:00 UTC) of the earliest "Eternity's Reach" row from today on. Only the date counts: the row's time
+        /// column is not known yet (each character picks its own slot on the Events tab).
+        /// </summary>
+        public static DateTime? NextEternitysReachDay(IEnumerable<TaskListItem> items, DateTime nowUtc) =>
+            NextEvent(items, nowUtc.Date, TimeSpan.FromDays(1), (row, date) => EternityRegex.IsMatch(row.Text) ? date : null);
 
         private static DateTime? NextEvent(IEnumerable<TaskListItem> items, DateTime nowUtc, TimeSpan eventLength, Func<TaskListItem, DateTime, DateTime?> rowStart)
         {
