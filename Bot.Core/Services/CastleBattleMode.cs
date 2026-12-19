@@ -46,9 +46,12 @@ namespace Bot.Core.Services
                 .Select(t => (DateTime?)t)
                 .Min();
 
-        /// <summary>The battle to run: the one asked for, else the saved one while it is due, else now (started by hand)</summary>
+        /// <summary>
+        /// The battle to run: the one asked for, else the saved one from its prep time until its end (also its last minutes:
+        /// a restart by hand at 16:55 UTC of a 12:00-17:00 battle ran a 5 h test until 21:55, 2026-12-19), else now (a test by hand)
+        /// </summary>
         public static DateTime ResolveStart(CastleBattleSettings settings, DateTime? requestedUtc, DateTime nowUtc) =>
-            requestedUtc ?? (IsDue(settings, nowUtc) ? settings.NextBattleUtc!.Value : nowUtc);
+            requestedUtc ?? (settings.NextBattleUtc is DateTime start && nowUtc >= start - settings.Prep && nowUtc < start + settings.EventLength ? start : nowUtc);
 
         /// <summary>The prep (recall, teleport) runs when the mode starts before the battle; started by hand during it: no prep</summary>
         public static bool NeedsPrep(DateTime startUtc, DateTime nowUtc) => nowUtc < startUtc;

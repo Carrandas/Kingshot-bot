@@ -65,6 +65,8 @@ namespace Bot.Core.Tests
             {
                 Assert.That(CastleBattleMode.ResolveStart(s, null, early), Is.EqualTo(Start));
                 Assert.That(CastleBattleMode.ResolveStart(s, null, later), Is.EqualTo(later));
+                Assert.That(CastleBattleMode.ResolveStart(s, null, Start.AddHours(5).AddMinutes(-2)), Is.EqualTo(Start));   // last minutes: still this battle
+                Assert.That(CastleBattleMode.ResolveStart(s, null, Start.AddHours(5)), Is.EqualTo(Start.AddHours(5)));      // over: a test from now
                 Assert.That(CastleBattleMode.NeedsPrep(Start, early), Is.True);
                 Assert.That(CastleBattleMode.NeedsPrep(later, later), Is.False);
             });

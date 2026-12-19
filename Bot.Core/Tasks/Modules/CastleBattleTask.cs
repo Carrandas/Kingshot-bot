@@ -39,6 +39,9 @@ namespace Bot.Core.Tasks.Modules
         private const string HealCancelTitleTemplate = "heal-cancel-title.png";  // "Cancel healing" confirmation: 1.00, <= 0.38 elsewhere
         private const string BattleHealIconTemplate = "heal-icon-battle.png"; // the battle's heal icon (handshake + green "+"): 1.00, <= 0.41 elsewhere
         private static readonly string HealIconTemplate = Path.Combine("autoheal", "heal.png");
+        // a batch still healing (help didn't cover it): bandaged hand in an animated green ring; 0.81-1.00, <= 0.43 elsewhere
+        private const string HealingIconTemplate = "heal-icon-healing.png";
+        private const double HealingIconThreshold = 0.70;
 
         private static readonly Rectangle HealIconArea = new Rectangle(480, 880, 238, 200);
         private static readonly Rectangle HealTitleArea = new Rectangle(200, 160, 320, 90);
@@ -55,6 +58,12 @@ namespace Bot.Core.Tasks.Modules
         {
             new Rectangle(228, 326, 300, 34), new Rectangle(228, 470, 300, 34), new Rectangle(228, 613, 300, 34)
         };
+        // Quick Select (left button, the Cancel healing spot while a batch heals) toggles: with any box filled it puts every row to 0,
+        // also the rows scrolled out of sight (llsa has 6: a hidden Apex Archer row at its max made every batch "too many", 2026-12-19),
+        // and scrolls the list to the top; with none filled it fills all to the max. None filled: "Select a target to heal" (1.00, <= 0.52 elsewhere)
+        internal const string HealNoneSelectedTemplate = "heal-none-selected.png";
+        internal static readonly Rectangle HealSummaryArea = new Rectangle(60, 800, 600, 100);
+        private static readonly System.Drawing.Point QuickSelectPoint = new System.Drawing.Point(135, 937);
         private static readonly System.Drawing.Point NumberOkPoint = new System.Drawing.Point(640, 1217);      // OK of the input bar
         private static readonly System.Drawing.Point CancelHealingPoint = new System.Drawing.Point(135, 937);
         private static readonly System.Drawing.Point CancelConfirmPoint = new System.Drawing.Point(512, 789);
@@ -64,8 +73,9 @@ namespace Bot.Core.Tasks.Modules
         private const int HealBlocksJoinPercent = 70;   // at 70% or more: only heal, no rallies
         private const double HealThreshold = 0.65;  // as Auto Heal
         private const int MaxJoinsPerPass = 1;      // the game allows one rally at a time (a second join gives an error)
-        private const int HealStep = 100;             // a batch the help no longer covers (allies went offline): 100 fewer
-        private const int MinHealAmount = 100;
+        // a batch the help doesn't cover is halved (each failed try costs ~15 s; 2026-12-19 the help covered only ~120 while
+        // the saved batch was 1,100: 10 tries at 100 fewer each); each pass climbs back ~10%
+        private const int MinHealAmount = 50;
         private const int MaxHealRounds = 50;         // Heal / Help taps per pass, then rallies get their turn (18 allies online covered ~1,000 a batch)
         private static readonly TimeSpan MarchesHomeTimeout = TimeSpan.FromMinutes(8);   // gatherers far out take a few minutes
 
@@ -87,7 +97,10 @@ namespace Bot.Core.Tasks.Modules
                 int? healPercent = await ReadHealPercentAsync(instance, logger);
                 var march = await ReadMarchesAsync(character, instance, logger);
                 int joined = 0;
-                if (healPercent >= HealBlocksJoinPercent)
+                bool garrisoned = Classify(march) == CastleBattlePhase.Garrisoned;
+                // holding a building: no rally joins (the game allows only one of the two); reinforced or recalled after the heals
+                if (garrisoned) logger.LogInfo($"[{character}] Castle Battle: garrisoned, no rally joins");
+                else if (healPercent >= HealBlocksJoinPercent)
                 {
                     logger.LogInfo($"[{character}] Castle Battle: heal icon at {healPercent}%, healing before joining");
                     CastleBattleStatus.Set(character, CastleBattlePhase.Healing, $"{healPercent}% injured");
@@ -100,10 +113,13 @@ namespace Bot.Core.Tasks.Modules
 
                 int healed = await HealAsync(character, settings, instance, logger, cancellationToken);
                 await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
+                // after the heals: the heal tap right after a garrison deploy often missed (the map still moving)
+                string garrison = garrisoned ? await HandleGarrisonAsync(character, settings, instance, logger, cancellationToken) : "";
+                if (garrisoned) await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
                 if (joined > 0) CastleBattleStatus.Set(character, CastleBattlePhase.JoinedWaitingToMarch, $"joined {joined}");
                 else ReportMarchState(character, await ReadMarchesAsync(character, instance, logger));
 
-                return TaskExecutionDetails.Succeeded($"healed {healed} rounds, joined {joined} rallies");
+                return TaskExecutionDetails.Succeeded($"healed {healed} rounds, joined {joined} rallies{garrison}");
             }
             catch (OperationCanceledException)
             {
@@ -178,62 +194,129 @@ namespace Bot.Core.Tasks.Modules
         private enum HealButton { None, Heal, Help, Speedups }
 
         /// <summary>
-        /// Heal icon > "Heal Injured" popup, then up to 50 rounds of Heal > Help, starting at the saved batch + 100 (Castle Battle tab).
+        /// Heal icon > "Heal Injured" popup, then up to 50 rounds of Heal > Help, starting at the saved batch + ~10% (Castle Battle tab).
         /// Help heals the batch at once while the allies' auto-help covers it ("900 Soldiers healed!", the button turns
         /// back to Heal). When it no longer does (the button turns into Speedups: allies went offline), Cancel healing >
-        /// Confirm and 100 fewer from then on. Speedups and the gold Finish (gems) are never tapped. Returns the batches healed.
+        /// Confirm and half the batch from then on. Speedups and the gold Finish (gems) are never tapped. Returns the batches healed.
         /// </summary>
         private async Task<int> HealAsync(string character, CastleBattleSettings settings, int instance, LogService logger, CancellationToken cancellationToken)
         {
             if (!await OpenHealPopupAsync(character, instance, logger, cancellationToken)) return 0;
             CastleBattleStatus.Set(character, CastleBattlePhase.Healing);
 
-            // each pass first tries 100 more than last time; a batch the help doesn't cover drops it by 100 again
-            int amount = Math.Max(MinHealAmount, settings.HealAmountFor(character) + HealStep);
+            // each pass first tries ~10% more than last time and climbs while the help covers it; a batch it doesn't cover
+            // goes to what the help covers (Healing timer) for the rest of the pass
+            var batch = new HealBatch { Amount = RaiseHealAmount(settings.HealAmountFor(character)) };
             int healed = 0;
-            (int Type, int Value)? typed = null;
+            int lastCovered = 0;
             for (int round = 0; round < MaxHealRounds; round++)
             {
                 var button = await ReadHealButtonAsync(instance, logger);
                 if (button == HealButton.None) break;
                 if (button == HealButton.Heal)
                 {
-                    typed = await StartHealAsync(amount, typed, instance, logger, cancellationToken);
-                    continue;
+                    await StartBatchAsync(batch, round, instance, logger, cancellationToken);
+                    button = HealButton.Help;   // Heal turns into Help: tapped at once (the check after Help guards Speedups)
                 }
-                // Speedups already showing: healing from before this pass that the help didn't cover
-                bool covered = button == HealButton.Help && await HelpCoveredAsync(character, amount, instance, logger, cancellationToken);
-                if (!covered)
-                {
-                    typed = null;   // Cancel healing refills the boxes: type them again
-                    (covered, amount) = await CancelTooBigBatchAsync(character, amount, instance, logger, cancellationToken);
-                }
-                if (covered)
-                {
-                    healed++;
-                    CastleBattleStatus.CountHeal(character);
-                }
+                if (!await FinishBatchAsync(button, character, batch, instance, logger, cancellationToken)) continue;
+                healed++;
+                lastCovered = batch.Typed?.Value ?? batch.Amount;
+                CastleBattleStatus.CountHeal(character);
+                batch.Climb(character, logger);
             }
 
-            // only an amount that healed (or one lowered after a failure) is kept: an untried +100 is not
-            if (healed > 0 || amount < settings.HealAmountFor(character)) settings.SetHealAmountFor(character, amount);
-            logger.LogInfo($"[{character}] Castle Battle: healed {healed} batches of {amount}");
+            SaveHealAmount(character, settings, batch, healed, lastCovered, logger);
             await CloseHealPopupAsync(instance, logger, cancellationToken);
             return healed;
+        }
+
+        /// <summary>Only an amount that healed (or one lowered after a failure) is kept: an untried raise is not</summary>
+        private static void SaveHealAmount(string character, CastleBattleSettings settings, HealBatch batch, int healed, int lastCovered, LogService logger)
+        {
+            int keep = batch.Capped || lastCovered == 0 ? batch.Amount : lastCovered;
+            if (healed > 0 || keep < settings.HealAmountFor(character)) settings.SetHealAmountFor(character, keep);
+            logger.LogInfo($"[{character}] Castle Battle: healed {healed} batches, batch now {keep}");
+        }
+
+        /// <summary>The heal batch of one pass</summary>
+        private sealed class HealBatch
+        {
+            private const int ClimbEvery = 5;   // covered batches in a row before trying 25% more (60 when ~240 was free, 2026-12-19)
+
+            public int Amount { get; set; }
+            public (int Type, int Value)? Typed { get; set; }
+            /// <summary>The Healing bar's timer right after Heal, before the allies' help</summary>
+            public TimeSpan? FullTime { get; set; }
+            /// <summary>A batch failed this pass: <see cref="Amount"/> is what the help covers, no more climbing</summary>
+            public bool Capped { get; set; }
+            private int _streak;
+
+            public void Climb(string character, LogService logger)
+            {
+                if (Capped || ++_streak < ClimbEvery) return;
+                _streak = 0;
+                Amount = ClimbHealAmount(Amount);
+                logger.LogInfo($"[{character}] Castle Battle: help covers the batch, trying {Amount}");
+            }
+
+            public void Failed(int next)
+            {
+                Amount = next;
+                Capped = true;
+                _streak = 0;
+                FullTime = null;
+            }
+        }
+
+        /// <summary>Within a pass, after <c>ClimbEvery</c> covered batches: 25% more, rounded to tens</summary>
+        internal static int ClimbHealAmount(int amount) => Math.Max(amount + 10, RoundToTens(amount * 5 / 4));
+
+        /// <summary>
+        /// Help, then covered (button back to Heal) or not: wait out a short rest, else cancel with a smaller batch.
+        /// Speedups already showing = healing from before this pass that the help didn't cover.
+        /// </summary>
+        private async Task<bool> FinishBatchAsync(HealButton button, string character, HealBatch batch, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            int size = batch.Typed?.Value ?? batch.Amount;
+            if (button == HealButton.Help && await HelpCoveredAsync(character, size, instance, logger, cancellationToken)) return true;
+            var (covered, next, cancelled) = await HandleUncoveredBatchAsync(character, batch.Amount, size, batch.FullTime, instance, logger, cancellationToken);
+            // from now on the batch the help covers (waited out too: then only the batch box is retyped)
+            batch.Failed(next);
+            if (cancelled) batch.Typed = null;   // Cancel healing refills the boxes: type them all again
+            return covered;
+        }
+
+        private const int InjuredReadEvery = 10;   // rounds between injured-count reads while the same batch repeats
+
+        /// <summary>
+        /// Heal with the batch. Kept quick for repeats (an auto-clicker on Heal/Help healed faster by hand, user 2026-12-19):
+        /// the injured counts are read only for a new batch and every <see cref="InjuredReadEvery"/> rounds, the Healing
+        /// timer only for a new batch (the same batch takes the same time).
+        /// </summary>
+        private async Task StartBatchAsync(HealBatch batch, int round, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            bool readInjured = batch.Typed == null || round % InjuredReadEvery == 0;
+            var now = await StartHealAsync(batch.Amount, batch.Typed, readInjured, instance, logger, cancellationToken);
+            if (now != batch.Typed || batch.FullTime == null) batch.FullTime = await ReadHealTimerAsync(instance, logger);
+            batch.Typed = now;
         }
 
         /// <summary>
         /// Puts the batch on one troop type (infantry, cavalry or archers; 0 in the other boxes): the one typed last while
         /// it has a full batch left, else the one with the most injured. Types only when that changed, then Heal. Returns what is in the boxes now.
         /// </summary>
-        private async Task<(int Type, int Value)?> StartHealAsync(int amount, (int Type, int Value)? typed, int instance, LogService logger, CancellationToken cancellationToken)
+        private async Task<(int Type, int Value)?> StartHealAsync(int amount, (int Type, int Value)? typed, bool readInjured, int instance, LogService logger, CancellationToken cancellationToken)
         {
-            var screenshot = await TakeScreenshotAsync(instance, logger);
+            var screenshot = readInjured ? await TakeScreenshotAsync(instance, logger) : null;
+            // unread counts (null) keep the typed batch: no retyping
             var injured = screenshot != null ? ReadInjured(screenshot) : new int?[3];
             var want = PickHealTarget(injured, amount, typed);
-            if (typed != want) await TypeHealAmountAsync(want.Type, want.Value, injured, instance, logger, cancellationToken);
+            // same type, new size (the batch climbing): the other boxes are still 0, only this one is retyped
+            if (typed is { } last && last.Type == want.Type && last.Value != want.Value)
+                await TypeIntoBoxAsync(HealBoxes[want.Type], want.Value, instance, logger, cancellationToken);
+            else if (typed != want) await TypeHealAmountAsync(want.Type, want.Value, injured, instance, logger, cancellationToken);
             await ClickAsync(instance, logger, HealHelpPoint);
-            await Task.Delay(700, cancellationToken);
+            await Task.Delay(500, cancellationToken);   // Heal turns into Help, tapped next
             return want;
         }
 
@@ -296,6 +379,7 @@ namespace Bot.Core.Tasks.Modules
                 if (attempt > 0) await Task.Delay(700);
                 var icon = await MatchAsync(BattleHealIconTemplate, HealIconArea, Threshold, instance, logger);
                 if (!icon.found) icon = await MatchAsync(HealIconTemplate, HealIconArea, HealThreshold, instance, logger);
+                if (!icon.found) icon = await MatchAsync(HealingIconTemplate, HealIconArea, HealingIconThreshold, instance, logger);
                 if (icon.found) return (true, icon.rect);
             }
             return (false, Rectangle.Empty);
@@ -315,15 +399,43 @@ namespace Bot.Core.Tasks.Modules
         /// <summary>The batch in one box (0 = infantry, 1 = cavalry, 2 = archers), 0 in the other two</summary>
         private async Task TypeHealAmountAsync(int type, int amount, int?[] injured, int instance, LogService logger, CancellationToken cancellationToken)
         {
-            // the popup (and Cancel healing) can fill boxes to their max: zero the others first, so the total never jumps.
-            // A type with no injured has no row (the rows below move up): skip rows without a count, or the input bar's
-            // OK lands on the bottom bar's Town and closes the popup. No count read at all: zero all three as before.
-            bool anyRead = injured.Any(n => n != null);
-            for (int i = 0; i < HealBoxes.Length; i++)
+            // the popup (and Cancel healing) can fill boxes to their max, also rows below the fold: Quick Select clears them all.
+            // When that fails, zero the three visible boxes as before. A type with no injured has no row (the rows below move up):
+            // skip rows without a count, or the input bar's OK lands on the bottom bar's Town and closes the popup.
+            if (!await ClearHealBoxesAsync(instance, logger, cancellationToken))
             {
-                if (i != type && (!anyRead || injured[i] != null)) await TypeIntoBoxAsync(HealBoxes[i], 0, instance, logger, cancellationToken);
+                bool anyRead = injured.Any(n => n != null);
+                for (int i = 0; i < HealBoxes.Length; i++)
+                {
+                    if (i != type && (!anyRead || injured[i] != null)) await TypeIntoBoxAsync(HealBoxes[i], 0, instance, logger, cancellationToken);
+                }
             }
             await TypeIntoBoxAsync(HealBoxes[type], amount, instance, logger, cancellationToken);
+        }
+
+        /// <summary>Every heal box to 0 with Quick Select (it toggles: a tap at none filled fills them all, so look between taps)</summary>
+        private async Task<bool> ClearHealBoxesAsync(int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            // a popup refilled to the max took three taps to clear (the first two change nothing, 2026-12-19): look after each tap
+            var none = await MatchAsync(HealNoneSelectedTemplate, HealSummaryArea, Threshold, instance, logger);
+            if (none.found) return true;
+            double confidence = none.confidence;
+            for (int tap = 0; tap < 3; tap++)
+            {
+                // the same spot is Cancel healing while a batch heals: only tap it next to Heal
+                if (await ReadHealButtonAsync(instance, logger) != HealButton.Heal) break;
+                await ClickAsync(instance, logger, QuickSelectPoint);
+                bool cleared = await PollAsync(async () =>
+                {
+                    none = await MatchAsync(HealNoneSelectedTemplate, HealSummaryArea, Threshold, instance, logger);
+                    confidence = none.confidence;
+                    return none.found;
+                }, 2, cancellationToken);   // ~1.7 s: llsa and Asli needed 3 taps, the first two showed nothing, the third cleared within 1 s (2026-12-19)
+                if (cleared) return true;
+            }
+            logger.LogWarning($"Castle Battle: Quick Select did not clear the heal boxes ({confidence:F2}), zeroing them one by one");
+            await SaveDebugScreenshotAsync(instance, logger, $"heal-not-cleared-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "castlebattle"));
+            return false;
         }
 
         private async Task TypeIntoBoxAsync(System.Drawing.Point box, int value, int instance, LogService logger, CancellationToken cancellationToken)
@@ -336,15 +448,78 @@ namespace Bot.Core.Tasks.Modules
             await Task.Delay(1000, cancellationToken);
         }
 
-        /// <summary>A batch the help didn't cover: cancel it and lower the amount by 100. Healed = the help came in late after all.</summary>
-        private async Task<(bool Healed, int Amount)> CancelTooBigBatchAsync(string character, int amount, int instance, LogService logger, CancellationToken cancellationToken)
+        /// <summary>
+        /// Speedups after the help: 15 s or less left = wait it out, then go on with the batch the help covers (a 54 s wait left llsa idle, 2026-12-19);
+        /// else cancel and go on with the batch the help covers, from the time it took off (halved when the timer didn't read).
+        /// </summary>
+        private async Task<(bool Covered, int Amount, bool Cancelled)> HandleUncoveredBatchAsync(string character, int amount, int batch, TimeSpan? fullTime, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            var left = await ReadHealTimerAsync(instance, logger);
+            if (left <= WaitOutHealing)
+            {
+                logger.LogInfo($"[{character}] Castle Battle: {left.Value.TotalSeconds:0} s left on the batch, waiting, then a smaller batch");
+                await Task.Delay(left.Value + TimeSpan.FromSeconds(2), cancellationToken);
+                return (true, fullTime == null ? amount : NextHealAmount(batch, fullTime, left), false);
+            }
+            int next = NextHealAmount(batch, fullTime, left);
+            var (covered, newAmount) = await CancelTooBigBatchAsync(character, amount, next, instance, logger, cancellationToken);
+            return (covered, newAmount, true);
+        }
+
+        /// <summary>A batch the help didn't cover: cancel it and go on with <paramref name="next"/>. Healed = the help came in late after all.</summary>
+        private async Task<(bool Healed, int Amount)> CancelTooBigBatchAsync(string character, int amount, int next, int instance, LogService logger, CancellationToken cancellationToken)
         {
             var cancel = await CancelHealingAsync(instance, logger, cancellationToken);
             if (cancel != CancelResult.Cancelled) return (cancel == CancelResult.HealedAnyway, amount);
-            amount = Math.Max(MinHealAmount, amount - HealStep);
-            logger.LogInfo($"[{character}] Castle Battle: heal amount lowered to {amount}");
-            return (false, amount);
+            logger.LogInfo($"[{character}] Castle Battle: heal amount lowered to {next}");
+            return (false, next);
         }
+
+        // Healing bar's timer ("00:06:31", white on green, left of the orange "-"); 2026-12-19: 310 troops still had 6:31 after the help
+        private static readonly Rectangle HealTimerArea = new Rectangle(445, 828, 115, 34);
+        private const double HealMargin = 0.9;   // the helps vary a little with who is online
+        private static readonly TimeSpan WaitOutHealing = TimeSpan.FromSeconds(15);   // less left after the help: wait instead of cancelling (a cancel + retype takes ~10 s)
+
+        private async Task<TimeSpan?> ReadHealTimerAsync(int instance, LogService logger)
+        {
+            await Task.Delay(600);   // past the 500 ms screenshot cache
+            var screenshot = await TakeScreenshotAsync(instance, logger);
+            return screenshot == null ? null : ReadHealTimer(screenshot);
+        }
+
+        /// <summary>The Healing bar's remaining time; null when it doesn't read</summary>
+        internal static TimeSpan? ReadHealTimer(byte[] screenshot) =>
+            ParseHealTimer(MaskedTextOcr.Read(screenshot, HealTimerArea, new Scalar(0, 0, 200), new Scalar(180, 60, 255), "0123456789:"));
+
+        internal static TimeSpan? ParseHealTimer(string text)
+        {
+            // the whole read must be the timer: banners over the bar ("70 Soldiers healed!") gave "414:10:31" on 2026-12-19
+            var m = Regex.Match(text ?? "", @"^\s*(\d{2}):(\d{2}):(\d{2})\s*$", RegexOptions.None, RegexTimeouts.Default);
+            if (!m.Success) return null;
+            int h = int.Parse(m.Groups[1].Value), min = int.Parse(m.Groups[2].Value), s = int.Parse(m.Groups[3].Value);
+            return h < 24 && min < 60 && s < 60 ? new TimeSpan(h, min, s) : null;
+        }
+
+        /// <summary>
+        /// The batch the help covers: the healing time is per troop, so the time the help took off (<paramref name="full"/> -
+        /// <paramref name="left"/>) covers that share of <paramref name="batch"/>; 90% of it, rounded down to tens. Without both
+        /// times (or a timer that didn't drop) the batch is halved.
+        /// </summary>
+        internal static int NextHealAmount(int batch, TimeSpan? full, TimeSpan? left)
+        {
+            if (full is not { } f || left is not { } l || f <= TimeSpan.Zero || l >= f) return LowerHealAmount(batch);
+            double covered = batch * (f - l).TotalSeconds / f.TotalSeconds * HealMargin;
+            return Math.Max(MinHealAmount, Math.Min(batch - 10, (int)covered / 10 * 10));
+        }
+
+        /// <summary>The next pass's first try: ~10% more (at least 10), rounded to tens</summary>
+        internal static int RaiseHealAmount(int amount) =>
+            Math.Max(MinHealAmount, amount + Math.Max(10, RoundToTens(amount / 10)));
+
+        /// <summary>After a batch the help didn't cover: half, rounded to tens, at least <see cref="MinHealAmount"/></summary>
+        internal static int LowerHealAmount(int amount) => Math.Max(MinHealAmount, RoundToTens(amount / 2));
+
+        private static int RoundToTens(int value) => (value + 5) / 10 * 10;
 
         private enum CancelResult { Cancelled, HealedAnyway, NotShown }
 
