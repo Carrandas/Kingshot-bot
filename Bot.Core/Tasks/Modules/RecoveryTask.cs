@@ -73,6 +73,7 @@ namespace Bot.Core.Tasks.Modules
             [TaskType.AllianceChampionship] = "Alliance Championship",
             [TaskType.TerrorRally] = "Terror Rally",
             [TaskType.Fishing] = "Fishing",
+            [TaskType.BuccaneerBounty] = "Buccaneer Bounty",
             [TaskType.EternitysReach] = "Eternity's Reach",
             [TaskType.BlizzardBrawl] = "Blizzard Brawl",
             [TaskType.TruegoldCrucible] = "Truegold Crucible",

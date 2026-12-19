@@ -17,10 +17,18 @@ namespace Bot.Core.Tests
 
         private static string NewKey() => "test-" + Guid.NewGuid().ToString("N");
 
-        private static readonly AccountSettings Account = new() { AccountName = "Test", InstanceNumber = 0 };
+        // Buccaneer Bounty waits for its late-day time by default (BuccaneerBountyTests covers that): off here, like Arena's default
+        private static readonly AccountSettings Account = new()
+        {
+            AccountName = "Test",
+            InstanceNumber = 0,
+            BuccaneerBountySettings = { RunAfterEnabled = false },
+        };
 
+        // Eternity's Reach waits for its event day (every other Tuesday) whatever the account: EternitysReachModeTests covers it
         private static IEnumerable<TaskType> ScheduledTypes() =>
-            TaskManager.CreateTaskModules(new LogService(0), new NoServices()).Where(m => m.Value is IScheduledTask).Select(m => m.Key);
+            TaskManager.CreateTaskModules(new LogService(0), new NoServices())
+                .Where(m => m.Value is IScheduledTask && m.Key != TaskType.EternitysReach).Select(m => m.Key);
 
         private static IScheduledTask Scheduled(TaskType type) =>
             (IScheduledTask)TaskManager.CreateTaskModules(new LogService(0), new NoServices())[type];

@@ -55,7 +55,8 @@ namespace Bot.Core.Models
         CesaresFury,     // 3-day event: Scout > Attack the Cesares level after level until one survives, once per event
         AllianceChampionship, // after a Monday/Tuesday bear (Bear Hunt mode): register / update the middle lane troops, 40/20/40
         TerrorRally,     // every cycle after Farming: own Terror rallies (max level, one infantry) until the march queues are full
-        Fishing          // beta, once a day: idle Normal Casts until the bait is gone, then the Fishing Tournament's free rewards
+        Fishing,         // beta, once a day: idle Normal Casts until the bait is gone, then the Fishing Tournament's free rewards
+        BuccaneerBounty  // event, once a day late: Harbor Drill claims, then red (optionally blue) chests with the keys, free refreshes
     }
 
     public class AccountSettings : INotifyPropertyChanged
@@ -89,6 +90,7 @@ namespace Bot.Core.Models
             VikingVengeanceSettings = new VikingVengeanceSettings();
             EternitysReachSettings = new EternitysReachSettings();
             BlizzardBrawlSettings = new BlizzardBrawlSettings();
+            BuccaneerBountySettings = new BuccaneerBountySettings();
 
             // Subscribe to nested settings PropertyChanged events to propagate changes
             TroopTrainingSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"TroopTrainingSettings.{e.PropertyName}");
@@ -102,6 +104,7 @@ namespace Bot.Core.Models
             CesaresFurySettings.PropertyChanged += (sender, e) => OnPropertyChanged($"CesaresFurySettings.{e.PropertyName}");
             TruegoldCrucibleSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"TruegoldCrucibleSettings.{e.PropertyName}");
             VipSettings.PropertyChanged += (sender, e) => OnPropertyChanged($"VipSettings.{e.PropertyName}");
+            BuccaneerBountySettings.PropertyChanged += (sender, e) => OnPropertyChanged($"BuccaneerBountySettings.{e.PropertyName}");
         }
         
         private string _accountName = string.Empty;
@@ -227,6 +230,9 @@ namespace Bot.Core.Models
 
         [JsonPropertyName("vipSettings")]
         public VipSettings VipSettings { get; set; }
+
+        [JsonPropertyName("buccaneerBountySettings")]
+        public BuccaneerBountySettings BuccaneerBountySettings { get; set; }
 
         [JsonPropertyName("castleBattleSettings")]
         public CastleBattleSettings CastleBattleSettings { get; set; }

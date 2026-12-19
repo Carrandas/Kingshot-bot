@@ -263,7 +263,7 @@ namespace Bot.GUI.ViewModels
 
         private static readonly string[] AutoSavedSettingsPrefixes =
         {
-            "TroopTrainingSettings.", "FarmingBoostSettings.", "ArenaSettings.", "AllianceMobilizationSettings.", "ChampionsWaySettings.", "TerrorRallySettings.", "CesaresFurySettings.", "TruegoldCrucibleSettings.", "VipSettings."
+            "TroopTrainingSettings.", "FarmingBoostSettings.", "ArenaSettings.", "AllianceMobilizationSettings.", "ChampionsWaySettings.", "TerrorRallySettings.", "CesaresFurySettings.", "TruegoldCrucibleSettings.", "VipSettings.", "BuccaneerBountySettings."
         };
 
         private static bool IsAutoSavedAccountProperty(string? propertyName)

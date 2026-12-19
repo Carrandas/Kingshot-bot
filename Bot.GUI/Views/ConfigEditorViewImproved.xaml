@@ -986,6 +986,38 @@
                                             </StackPanel>
                                         </Border>
 
+                                        <!-- Buccaneer Bounty Settings -->
+                                        <Border Style="{StaticResource CardStyle}"
+                                                Visibility="{Binding SelectedAccount.EnabledTasks,
+                                                            Converter={StaticResource TaskTypeToVisibilityConverter},
+                                                            ConverterParameter=BuccaneerBounty}">
+                                            <StackPanel>
+                                                <TextBlock Text="Buccaneer Bounty" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                                <CheckBox Content="Open blue chests too"
+                                                          IsChecked="{Binding SelectedAccount.BuccaneerBountySettings.OpenBlueChests}"
+                                                          ToolTip="Off: only the red chests are opened. On: the blue ones too. Brown chests are never opened. Each chest costs 60 Corsair Keys; the board is refreshed while the refresh is free."/>
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="140"/>
+                                                        <ColumnDefinition Width="80"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <CheckBox Content="Run after:" Grid.Column="0" VerticalAlignment="Center"
+                                                              IsChecked="{Binding SelectedAccount.BuccaneerBountySettings.RunAfterEnabled}"
+                                                              ToolTip="On: runs once a day in a cycle from this UTC time on, when the day's missions (Corsair Keys from the Daily Drill) are done. Off: in the first cycle of the day."/>
+                                                    <TextBox Text="{Binding SelectedAccount.BuccaneerBountySettings.RunAfterUtc, UpdateSourceTrigger=PropertyChanged}"
+                                                             Grid.Column="1"
+                                                             IsEnabled="{Binding SelectedAccount.BuccaneerBountySettings.RunAfterEnabled}"
+                                                             ToolTip="UTC time of day (HH:mm). Default 21:00, three hours before the daily reset."/>
+                                                    <TextBlock Text="UTC (HH:mm)" Grid.Column="2"
+                                                               VerticalAlignment="Center"
+                                                               Margin="5,0,0,0"
+                                                               Foreground="#FFB0B0B0" FontSize="12"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+
                                         <!-- Alliance Mobilization Settings -->
                                         <Border Style="{StaticResource CardStyle}"
                                                 Visibility="{Binding SelectedAccount.EnabledTasks,
