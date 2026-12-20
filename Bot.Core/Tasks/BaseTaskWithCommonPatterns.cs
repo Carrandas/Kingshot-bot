@@ -88,8 +88,10 @@ namespace Bot.Core.Tasks
             try
             {
                 // Skip auto tasks for Alliance Help, Auto Heal, and Startup to prevent recursion and startup interference
+                // Flamedragon: also the start-up's Account Detection; on the crowded battlefield Alliance Help matched a city
+                // (0.647) and its tap opened another player's card with Attack/Rally (2026-12-20 16:00 UTC)
                 if (TaskType == TaskType.AutoAllianceHelp || TaskType == TaskType.AutoHeal || TaskType == TaskType.Startup
-                    || SkipAutoTasks)
+                    || SkipAutoTasks || Bot.Core.Services.CastleBattleStatus.Flamedragon)
                 {
                     logger.LogInfo($"[{account.AccountName}] Skipping auto tasks for {Name} (excluded task type)");
                     return true;
