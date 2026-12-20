@@ -14,6 +14,7 @@ This file is committed: instructions for Claude Code working on this repo.
 | `KingshotAuto.exe --schedule` / `--new-cycle` / `--once` | Start and press Run on schedule (continues the saved countdown to the next cycle, `data/cycle_next.txt`; a cycle at once when none is left) / New cycle (a cycle at once) / Run once (`--cycle` = `--schedule`; `--launch` = Launch on every instance) |
 | `KingshotAuto.exe --task MysticTrial --character llsa` | Start and press ▶ for one task on one character (name matched like the roster; runs even when the task's switch is off) |
 | `KingshotAuto.exe --rally --character Asli` | Start and press Rally mode (stops the cycle; own Terror rallies on that character, `ModeQueues` at once, until Stop or `ModeHours`) |
+| `KingshotAuto.exe --bear-hunt [--bear-at 20:00] [--character Asli]` | Start the Bear Hunt mode: the saved bear, or with `--bear-at` another bear today at that UTC time (e.g. the other trap when ours was missed; start it ~10 min before for the prep) |
 | `KingshotAuto.exe --flamedragon [--character Asli]` | Start the Flamedragon Tyrant battle mode on a battlefield already entered (Escort hunt, joins, heals) |
 | `KingshotAuto.exe --castle-battle` | Start and press Castle Battle (stops the cycle; joins rallies and heals on every ticked character until Stop) |
 | `dotnet test Bot.Core.Tests` | Unit tests (code only, no emulator) |
