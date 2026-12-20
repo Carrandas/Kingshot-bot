@@ -42,7 +42,8 @@ namespace Bot.Core.Tasks.Modules
         private static readonly string GoOccupyTemplate = Path.Combine("flamedragon", "go-occupy.png");     // event page's teal Go Occupy: 0.90-1.00, <= 0.50 elsewhere
         private static readonly Rectangle GoOccupyArea = new(150, 1050, 420, 200);
 
-        private static readonly Rectangle BattleSearchArea = new(0, 850, 120, 200);      // (45,958) on the battlefield (the city map's is at 44,876)
+        // (45,958) on the battlefield at 12:00 UTC, (45,875) from 13:30 UTC (the left column moved up); the city map's is at 44,876
+        private static readonly Rectangle BattleSearchArea = new(0, 780, 140, 300);
         private static readonly Rectangle EscortCardArea = new(100, 300, 520, 500);      // the card sits above the Escort, which the search centres
         private static readonly Rectangle RallyIconArea = new(590, 300, 130, 800);       // moves down the right column with the event icons
         private static readonly Rectangle EscortLabelArea = new(100, 830, 300, 200);
@@ -354,7 +355,12 @@ namespace Bot.Core.Tasks.Modules
         {
             if (await IsSearchPanelOpenAsync(instance, logger)) return true;
             var icon = await MatchAsync(BattleSearchTemplate, BattleSearchArea, BattleSearchThreshold, instance, logger);
-            if (!icon.found) return false;
+            if (!icon.found)
+            {
+                logger.LogWarning("Flamedragon: no search icon on the battlefield");
+                await SaveDebugScreenshotAsync(instance, logger, $"no-search-icon-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "flamedragon"));
+                return false;
+            }
             await ClickCenterInRectAsync(instance, logger, icon.rect);
             return await PollAsync(() => IsSearchPanelOpenAsync(instance, logger), 8, cancellationToken);
         }
