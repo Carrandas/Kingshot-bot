@@ -25,8 +25,8 @@ namespace Bot.Core.Tasks.Modules
     /// </summary>
     public partial class CastleBattleTask
     {
-        private static readonly string BattleSearchTemplate = Path.Combine("flamedragon", "search-icon.png");   // left column magnifier: 0.70-1.00, <= 0.50 elsewhere (background shows through)
-        private const double BattleSearchThreshold = 0.65;
+        private static readonly string BattleSearchTemplate = Path.Combine("flamedragon", "search-icon.png");   // left column magnifier in its dark circle: 0.90-1.00, <= 0.69 elsewhere
+        private const double BattleSearchThreshold = 0.8;
         private static readonly string EscortAttackTemplate = Path.Combine("flamedragon", "escort-attack.png"); // the Escort card's orange Attack: 0.90-1.00, <= 0.69 elsewhere
         private static readonly string RallyIconTemplate = Path.Combine("flamedragon", "rally-icon.png");       // red rally target icon, right column (badge cut off): 0.90-1.00, <= 0.79 elsewhere
         private static readonly string EscortLabelTemplate = Path.Combine("flamedragon", "escort-label.png");   // search panel open ("Dragonborn Escort" tile): 0.90-1.00, <= 0.69 elsewhere
@@ -362,7 +362,13 @@ namespace Bot.Core.Tasks.Modules
                 return false;
             }
             await ClickCenterInRectAsync(instance, logger, icon.rect);
-            return await PollAsync(() => IsSearchPanelOpenAsync(instance, logger), 8, cancellationToken);
+            // the crowd lags the panel (both 15:00 UTC hunts: nothing seen within 4 s)
+            if (await PollAsync(() => IsSearchPanelOpenAsync(instance, logger), 16, cancellationToken)) return true;
+            logger.LogWarning("Flamedragon: the search icon did not open the search panel");
+            await SaveDebugScreenshotAsync(instance, logger, $"no-search-panel-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "flamedragon"));
+            // Asli 15:00 UTC: the tap opened War
+            if (await IsOnWarAsync(instance, logger)) await ClickAsync(instance, logger, BackPoint);
+            return false;
         }
 
         /// <summary>
