@@ -890,7 +890,7 @@ namespace Bot.GUI.ViewModels
         }
 
         // "--bear-hunt [--character <name>]" presses Bear Hunt on the first instance: the saved bear when it is on, else a bear starting now.
-        // "--bear-hunt-no-prep" does the same without the prep (a restart during the bear)
+        // "--bear-hunt-no-prep" does the same without the prep (a restart during the bear); "--bear-at 20:00" names a bear (UTC, today) instead
         private bool TryAutoBearHunt(string[] args, BotConfig config)
         {
             bool skipPrep = HasArg(args, "--bear-hunt-no-prep");
@@ -902,10 +902,22 @@ namespace Bot.GUI.ViewModels
             var characterArg = ArgValue(args, "--character");
             var character = characterArg == null ? null
                 : bearAccount.Characters.FirstOrDefault(c => CharacterRoster.SameName(c.Name, characterArg))?.Name ?? characterArg;
-            _logger.LogInfo($"Auto-starting the Bear Hunt{(character != null ? $" on {character} only" : "")}{(skipPrep ? " without prep (--bear-hunt-no-prep)" : " (--bear-hunt)")}");
-            System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () => await RunBearHuntAsync(bearAccount, null, character, skipPrep));
+            var bearAt = BearAtArg(ArgValue(args, "--bear-at"), DateTime.UtcNow);
+            _logger.LogInfo($"Auto-starting the Bear Hunt{BearHuntArgsText(character, bearAt, skipPrep)}");
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () => await RunBearHuntAsync(bearAccount, bearAt, character, skipPrep));
             return true;
         }
+
+        private static string BearHuntArgsText(string? character, DateTime? bearAt, bool skipPrep) =>
+            (character != null ? $" on {character} only" : "")
+            + (bearAt != null ? $" for the bear at {bearAt:HH:mm} UTC" : "")
+            + (skipPrep ? " without prep (--bear-hunt-no-prep)" : " (--bear-hunt)");
+
+        /// <summary>"--bear-at 20:00": a bear other than the saved one (e.g. the other trap), today at that UTC time</summary>
+        private static DateTime? BearAtArg(string? value, DateTime nowUtc) =>
+            TimeSpan.TryParseExact(value, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var time)
+                ? DateTime.SpecifyKind(nowUtc.Date + time, DateTimeKind.Utc)
+                : null;
 
         // "--rally [--character <name>]" presses Rally mode on the first instance: Terror rallies on that character (else the active one)
         private bool TryAutoRally(string[] args, BotConfig config)
