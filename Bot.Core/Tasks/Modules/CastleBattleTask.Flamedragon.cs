@@ -36,6 +36,11 @@ namespace Bot.Core.Tasks.Modules
         private static readonly string LeaveWarningTemplate = Path.Combine("flamedragon", "leave-warning.png");
         private static readonly Rectangle LeaveWarningArea = new(0, 300, 720, 400);
         private static readonly Point LeaveCancelPoint = new(208, 789);     // the warning's orange Cancel (Confirm on the right leaves)
+        private static readonly string EventIconTemplate = Path.Combine("flamedragon", "event-icon.png");   // right column "Flamedragon" icon, animated: 0.86-1.00 (city, home map, battlefield), <= 0.49 on pages/popups
+        private const double EventIconThreshold = 0.75;
+        private static readonly Rectangle EventIconArea = new(590, 250, 130, 500);
+        private static readonly string GoOccupyTemplate = Path.Combine("flamedragon", "go-occupy.png");     // event page's teal Go Occupy: 0.90-1.00, <= 0.50 elsewhere
+        private static readonly Rectangle GoOccupyArea = new(150, 1050, 420, 200);
 
         private static readonly Rectangle BattleSearchArea = new(0, 850, 120, 200);      // (45,958) on the battlefield (the city map's is at 44,876)
         private static readonly Rectangle EscortCardArea = new(100, 300, 520, 500);      // the card sits above the Escort, which the search centres
@@ -64,18 +69,9 @@ namespace Bot.Core.Tasks.Modules
         private async Task<TaskExecutionDetails> FlamedragonPassAsync(AccountSettings account, string character, CastleBattleSettings settings, LogService logger, CancellationToken cancellationToken)
         {
             int instance = account.InstanceNumber;
-            await StayOnBattlefieldAsync(character, instance, logger, cancellationToken);
             var locator = new LocatorService(logger, account, TaskType);
-            await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
-            // a character switch leaves the battlefield (rejoin: event icon > Go Occupy, not built yet): on the home map the
-            // search would hit beasts and the joins the kingdom's rallies
-            if (!(await MatchAsync(CrystalButtonTemplate, CrystalButtonArea, Threshold, instance, logger)).found)
-            {
-                logger.LogWarning($"[{character}] Flamedragon: not on the battlefield (no Crystal Skills button), enter it by hand");
-                await SaveDebugScreenshotAsync(instance, logger, $"not-on-battlefield-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "flamedragon"));
-                await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+            if (!await EnsureOnBattlefieldAsync(character, locator, instance, logger, cancellationToken))
                 return TaskExecutionDetails.Failed("Not on the Flamedragon battlefield");
-            }
 
             string hunt = await HuntIfDueAsync(character, instance, logger, cancellationToken);
             if (hunt.Length > 0) await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
@@ -95,8 +91,87 @@ namespace Bot.Core.Tasks.Modules
             if (joined > 0) CastleBattleStatus.Set(character, CastleBattlePhase.JoinedWaitingToMarch, $"joined {joined}");
             else ReportMarchState(character, await ReadMarchesAsync(character, instance, logger));
 
+            string left = CastleBattleStatus.FlamedragonLeaveAfterPass ? await LeaveBattlefieldAsync(character, instance, logger, cancellationToken) : "";
+            return TaskExecutionDetails.Succeeded(PassSummary(character, hunt, $"healed {healed} rounds, joined {joined} rallies{garrison}") + left);
+        }
+
+        /// <summary>
+        /// On the battlefield map, else back in through the event's Go Occupy: a character switch leaves the battlefield (the
+        /// game opens in the city). Off the battlefield the search would hit beasts and the joins the kingdom's rallies.
+        /// </summary>
+        private async Task<bool> EnsureOnBattlefieldAsync(string character, LocatorService locator, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            await StayOnBattlefieldAsync(character, instance, logger, cancellationToken);
+            await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
+            if (await IsOnBattlefieldAsync(instance, logger) || await GoOccupyAsync(character, locator, instance, logger, cancellationToken)) return true;
+
+            logger.LogWarning($"[{character}] Flamedragon: not on the battlefield (no Crystal Skills button) and Go Occupy didn't bring it back");
+            await SaveDebugScreenshotAsync(instance, logger, $"not-on-battlefield-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "flamedragon"));
+            await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+            return false;
+        }
+
+        private static string PassSummary(string character, string hunt, string rest)
+        {
             string injured = _injured.TryGetValue(character, out int n) ? $", {n:N0} injured" : "";
-            return TaskExecutionDetails.Succeeded($"{hunt.TrimStart(',', ' ')}{(hunt.Length > 0 ? "; " : "")}healed {healed} rounds, joined {joined} rallies{garrison}{injured}");
+            return hunt.Length > 0 ? $"{hunt.TrimStart(',', ' ')}; {rest}{injured}" : $"{rest}{injured}";
+        }
+
+        private async Task<bool> IsOnBattlefieldAsync(int instance, LogService logger) =>
+            (await MatchAsync(CrystalButtonTemplate, CrystalButtonArea, Threshold, instance, logger)).found;
+
+        /// <summary>
+        /// Back onto the battlefield after a character switch (llsa 2026-12-20: the game opened in the city): the right
+        /// column's Flamedragon event icon > event page > **Go Occupy** (template: the red Leave Battlefield is next to it,
+        /// never tapped) > the battlefield. True once the Crystal Skills button shows.
+        /// </summary>
+        private async Task<bool> GoOccupyAsync(string character, LocatorService locator, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            var icon = await MatchAsync(EventIconTemplate, EventIconArea, EventIconThreshold, instance, logger);
+            if (!icon.found)
+            {
+                await locator.EnsureViewAsync(ViewType.BaseView, instance, cancellationToken);
+                icon = await MatchAsync(EventIconTemplate, EventIconArea, EventIconThreshold, instance, logger);
+                if (!icon.found) return false;
+            }
+            logger.LogInfo($"[{character}] Flamedragon: not on the battlefield, event icon > Go Occupy");
+            await ClickCenterInRectAsync(instance, logger, icon.rect);
+            Rectangle go = default;
+            if (!await PollAsync(async () =>
+                {
+                    var m = await MatchAsync(GoOccupyTemplate, GoOccupyArea, Threshold, instance, logger);
+                    go = m.rect;
+                    return m.found;
+                }, 16, cancellationToken))
+            {
+                await SaveDebugScreenshotAsync(instance, logger, $"no-go-occupy-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "flamedragon"));
+                return false;
+            }
+            await ClickCenterInRectAsync(instance, logger, go);
+            // the battlefield loads slowly with the crowd
+            return await WaitForAsync(() => IsOnBattlefieldAsync(instance, logger), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), cancellationToken);
+        }
+
+        private static readonly Point TownPoint = new(652, 1202);          // bottom right Town (the locator's map-view.png)
+        private static readonly Point LeaveConfirmPoint = new(512, 789);
+
+        /// <summary>
+        /// For the switch to the next character (it needs the city): Town > "Leave Flamedragon Tyrant battlefield now? You can
+        /// return to the battlefield through Events later" > Confirm. By hand 2026-12-20 the marches out kept going; the next pass
+        /// on this character comes back through Go Occupy. "Don't show this again today" is never ticked.
+        /// </summary>
+        private async Task<string> LeaveBattlefieldAsync(string character, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            await ClickAsync(instance, logger, TownPoint);
+            if (!await PollAsync(async () => (await MatchAsync(LeaveWarningTemplate, LeaveWarningArea, Threshold, instance, logger)).found, 10, cancellationToken))
+            {
+                logger.LogWarning($"[{character}] Flamedragon: no leave warning after Town");
+                return ", leaving: no warning";
+            }
+            await ClickAsync(instance, logger, LeaveConfirmPoint);
+            await Task.Delay(5000, cancellationToken);   // the city loads
+            logger.LogInfo($"[{character}] Flamedragon: left the battlefield for the character switch");
+            return ", left the battlefield";
         }
 
         /// <summary>The "leave the battlefield?" warning on screen: Cancel</summary>

@@ -46,6 +46,8 @@ namespace Bot.Core.Services
         public static bool Preparing { get; private set; }
         /// <summary>The Flamedragon Tyrant battlefield: the castle battle loop plus the Dragonborn Escort hunt, injured count instead of %</summary>
         public static bool Flamedragon { get; private set; }
+        /// <summary>Flamedragon with more than one character: each pass leaves the battlefield for the character switch (it needs the city)</summary>
+        public static bool FlamedragonLeaveAfterPass { get; set; }
 
         public static void Start(DateTime endsUtc) => Start(DateTime.UtcNow, endsUtc, preparing: false);
 
@@ -73,6 +75,7 @@ namespace Bot.Core.Services
             BattleStartUtc = null;
             Preparing = false;
             Flamedragon = false;
+            FlamedragonLeaveAfterPass = false;
             Changed?.Invoke();
         }
 

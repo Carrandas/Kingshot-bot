@@ -413,6 +413,7 @@ namespace Bot.GUI.ViewModels
             {
                 token.ThrowIfCancellationRequested();
                 var characters = CastleBattleCharacters(account, onlyCharacter);
+                CastleBattleStatus.FlamedragonLeaveAfterPass = characters.Count > 1;
 
                 foreach (var name in characters.TakeWhile(_ => DateTime.UtcNow < endsUtc))
                 {
