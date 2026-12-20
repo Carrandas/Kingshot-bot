@@ -89,6 +89,8 @@ namespace Bot.Core.Tasks.Modules
 
             try
             {
+                if (CastleBattleStatus.Flamedragon) return await FlamedragonPassAsync(account, character, settings, logger, cancellationToken);
+
                 var locator = new LocatorService(logger, account, TaskType);
                 await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
 
@@ -199,17 +201,19 @@ namespace Bot.Core.Tasks.Modules
         /// back to Heal). When it no longer does (the button turns into Speedups: allies went offline), Cancel healing >
         /// Confirm and half the batch from then on. Speedups and the gold Finish (gems) are never tapped. Returns the batches healed.
         /// </summary>
-        private async Task<int> HealAsync(string character, CastleBattleSettings settings, int instance, LogService logger, CancellationToken cancellationToken)
+        /// <param name="stopEarly">Checked before each batch: true ends the heals (Flamedragon: an Escort refresh is near)</param>
+        private async Task<int> HealAsync(string character, CastleBattleSettings settings, int instance, LogService logger, CancellationToken cancellationToken, Func<bool>? stopEarly = null)
         {
             if (!await OpenHealPopupAsync(character, instance, logger, cancellationToken)) return 0;
             CastleBattleStatus.Set(character, CastleBattlePhase.Healing);
+            await ReadInjuredCountAsync(character, instance, logger);
 
             // each pass first tries ~10% more than last time and climbs while the help covers it; a batch it doesn't cover
             // goes to what the help covers (Healing timer) for the rest of the pass
             var batch = new HealBatch { Amount = RaiseHealAmount(settings.HealAmountFor(character)) };
             int healed = 0;
             int lastCovered = 0;
-            for (int round = 0; round < MaxHealRounds; round++)
+            for (int round = 0; round < MaxHealRounds && stopEarly?.Invoke() != true; round++)
             {
                 var button = await ReadHealButtonAsync(instance, logger);
                 if (button == HealButton.None) break;
@@ -226,6 +230,7 @@ namespace Bot.Core.Tasks.Modules
             }
 
             SaveHealAmount(character, settings, batch, healed, lastCovered, logger);
+            await ReadInjuredCountAsync(character, instance, logger);
             await CloseHealPopupAsync(instance, logger, cancellationToken);
             return healed;
         }

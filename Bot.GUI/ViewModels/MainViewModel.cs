@@ -339,19 +339,22 @@ namespace Bot.GUI.ViewModels
         /// again when the time is up (not after Stop). <paramref name="startUtc"/> null: the saved battle while it is due, else now.
         /// Started before the battle, each character first does the prep (recall, teleport), then the mode waits for the start.
         /// </summary>
-        public async Task RunCastleBattleAsync(AccountSettings account, DateTime? startUtc = null, string? onlyCharacter = null)
+        /// <param name="flamedragon">The Flamedragon Tyrant battlefield (already entered): the same loop plus the Escort hunt, from now for
+        /// <see cref="FlamedragonEndUtc"/>, no prep</param>
+        public async Task RunCastleBattleAsync(AccountSettings account, DateTime? startUtc = null, string? onlyCharacter = null, bool flamedragon = false)
         {
             if (_modes.IsBusy) return;
             var settings = account.CastleBattleSettings;
-            var start = CastleBattleMode.ResolveStart(settings, startUtc, DateTime.UtcNow);
-            var endsUtc = start + settings.EventLength;
-            bool prep = CastleBattleMode.NeedsPrep(start, DateTime.UtcNow);
-            CastleBattleMode.MarkHandled(start);
-            await _modes.RunAsync("Castle Battle", "⚔",
+            var start = flamedragon ? DateTime.UtcNow : CastleBattleMode.ResolveStart(settings, startUtc, DateTime.UtcNow);
+            var endsUtc = flamedragon ? FlamedragonEndUtc(start) : start + settings.EventLength;
+            bool prep = !flamedragon && CastleBattleMode.NeedsPrep(start, DateTime.UtcNow);
+            if (!flamedragon) CastleBattleMode.MarkHandled(start);
+            string title = flamedragon ? "Flamedragon" : "Castle Battle";
+            await _modes.RunAsync(title, "⚔",
                 begin: () =>
                 {
-                    _logger.LogInfo($"⚔ Castle Battle started: battle at {start.ToLocalTime():HH:mm} ({start:HH:mm} UTC), until {endsUtc.ToLocalTime():HH:mm}{(prep ? "; recall and teleport first" : "")}", category: LogCategories.UserAction);
-                    CastleBattleStatus.Start(start, endsUtc, prep);
+                    _logger.LogInfo($"⚔ {title} started: battle at {start.ToLocalTime():HH:mm} ({start:HH:mm} UTC), until {endsUtc.ToLocalTime():HH:mm}{(prep ? "; recall and teleport first" : "")}", category: LogCategories.UserAction);
+                    CastleBattleStatus.Start(start, endsUtc, prep, flamedragon);
                 },
                 body: async token =>
                 {
@@ -366,9 +369,16 @@ namespace Bot.GUI.ViewModels
                 end: async () =>
                 {
                     CastleBattleStatus.Stop();
-                    CastleBattleMode.End(settings, DateTime.UtcNow);
+                    if (!flamedragon) CastleBattleMode.End(settings, DateTime.UtcNow);
                     await ConfigVM.SaveConfigIfNotApplyingAsync();
                 });
+        }
+
+        /// <summary>The battlefield is contested 12:00-17:00 UTC (2026-12-20: "Palace Contested 04:58:19" at 12:01:41); Stop ends it earlier</summary>
+        private static DateTime FlamedragonEndUtc(DateTime nowUtc)
+        {
+            var end = nowUtc.Date.AddHours(17);
+            return nowUtc < end ? end : nowUtc.AddHours(5);
         }
 
         /// <summary>The ticked characters (or the one asked for); null = never scanned, whoever is active</summary>
@@ -797,13 +807,20 @@ namespace Bot.GUI.ViewModels
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
 
-        /// <summary>Command line switches for unattended runs: --schedule / --cycle (continue the countdown) / --new-cycle / --once, --castle-battle, --bear-hunt, --viking, --eternitys-reach, --blizzard-brawl, --rally, --task, --launch. Only the first one that applies runs.</summary>
+        /// <summary>Command line switches for unattended runs: --schedule / --cycle (continue the countdown) / --new-cycle / --once, --castle-battle, --flamedragon, --bear-hunt, --viking, --eternitys-reach, --blizzard-brawl, --rally, --task, --launch. Only the first one that applies runs.</summary>
         private void AutoLaunchFromCommandLine(BotConfig config)
         {
             if (_autoLaunchDone) return;
 
             var args = Environment.GetCommandLineArgs();
-            _autoLaunchDone = TryAutoStartCycle(args) || TryAutoCastleBattle(args, config) || TryAutoBearHunt(args, config) || TryAutoViking(args, config) || TryAutoEternitysReach(args, config) || TryAutoBlizzardBrawl(args, config) || TryAutoRally(args, config) || TryAutoRunTask(args, config) || TryAutoLaunchInstances(args);
+            Func<bool>[] switches =
+            {
+                () => TryAutoStartCycle(args), () => TryAutoCastleBattle(args, config), () => TryAutoFlamedragon(args, config),
+                () => TryAutoBearHunt(args, config), () => TryAutoViking(args, config), () => TryAutoEternitysReach(args, config),
+                () => TryAutoBlizzardBrawl(args, config), () => TryAutoRally(args, config), () => TryAutoRunTask(args, config),
+                () => TryAutoLaunchInstances(args)
+            };
+            _autoLaunchDone = Array.Exists(switches, tryStart => tryStart());
         }
 
         // "--schedule" (or the older "--cycle") presses Run on schedule (continues the countdown), "--new-cycle" starts a cycle at once, "--once" presses Run once
@@ -852,6 +869,22 @@ namespace Bot.GUI.ViewModels
                 : battleAccount.Characters.FirstOrDefault(c => CharacterRoster.SameName(c.Name, characterArg))?.Name ?? characterArg;
             _logger.LogInfo($"Auto-starting the Castle Battle{(character != null ? $" on {character} only" : "")} (--castle-battle)");
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () => await RunCastleBattleAsync(battleAccount, onlyCharacter: character));
+            return true;
+        }
+
+        // "--flamedragon [--character <name>]": the Castle Battle loop on the Flamedragon Tyrant battlefield (entered by hand)
+        private bool TryAutoFlamedragon(string[] args, BotConfig config)
+        {
+            if (!HasArg(args, "--flamedragon") || config.Accounts.FirstOrDefault() is not AccountSettings battleAccount)
+            {
+                return false;
+            }
+
+            var characterArg = ArgValue(args, "--character");
+            var character = characterArg == null ? null
+                : battleAccount.Characters.FirstOrDefault(c => CharacterRoster.SameName(c.Name, characterArg))?.Name ?? characterArg;
+            _logger.LogInfo($"Auto-starting the Flamedragon battle{(character != null ? $" on {character} only" : "")} (--flamedragon)");
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () => await RunCastleBattleAsync(battleAccount, onlyCharacter: character, flamedragon: true));
             return true;
         }
 

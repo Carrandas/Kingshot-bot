@@ -20,7 +20,8 @@ namespace Bot.Core.Services
         Switching,
         Recalling,
         Teleporting,
-        WaitingForBattle
+        WaitingForBattle,
+        Hunting
     }
 
     /// <summary>
@@ -43,12 +44,15 @@ namespace Bot.Core.Services
         public static bool IsRunning => StartedUtc != null;
         /// <summary>Before the battle: the passes recall the troops and teleport instead of joining and healing</summary>
         public static bool Preparing { get; private set; }
+        /// <summary>The Flamedragon Tyrant battlefield: the castle battle loop plus the Dragonborn Escort hunt, injured count instead of %</summary>
+        public static bool Flamedragon { get; private set; }
 
         public static void Start(DateTime endsUtc) => Start(DateTime.UtcNow, endsUtc, preparing: false);
 
-        public static void Start(DateTime battleStartUtc, DateTime endsUtc, bool preparing)
+        public static void Start(DateTime battleStartUtc, DateTime endsUtc, bool preparing, bool flamedragon = false)
         {
             _entries.Clear();
+            Flamedragon = flamedragon;
             StartedUtc = DateTime.UtcNow;
             BattleStartUtc = battleStartUtc;
             EndsUtc = endsUtc;
@@ -68,6 +72,7 @@ namespace Bot.Core.Services
             EndsUtc = null;
             BattleStartUtc = null;
             Preparing = false;
+            Flamedragon = false;
             Changed?.Invoke();
         }
 
@@ -108,6 +113,7 @@ namespace Bot.Core.Services
             [CastleBattlePhase.Recalling] = "Recalling troops",
             [CastleBattlePhase.Teleporting] = "Teleporting",
             [CastleBattlePhase.WaitingForBattle] = "Ready, waiting for the battle",
+            [CastleBattlePhase.Hunting] = "Hunting Dragonborn Escorts",
         };
 
         public static string Describe(CastleBattlePhase phase) => Descriptions.TryGetValue(phase, out var text) ? text : phase.ToString();

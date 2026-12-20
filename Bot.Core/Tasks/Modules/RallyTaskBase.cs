@@ -385,9 +385,27 @@ namespace Bot.Core.Tasks.Modules
                 }
                 return true;
             }
+            await CancelPopupOverDeployAsync(character, instance, logger, cancellationToken);
             logger.LogWarning($"[{character}] {Name}: Deploy stayed open (no free march?)");
             await BackToWarAsync(instance, logger, cancellationToken);
             return false;
+        }
+
+        private static readonly System.Drawing.Point PopupCancelPoint = new System.Drawing.Point(208, 789);
+
+        /// <summary>
+        /// A "Confirmation" popup over the deploy screen (its Deploy button dimmed): "You won't arrive in time without a Speedup!
+        /// Send anyway?" (Flamedragon, 41 km from the rally, 2026-12-20) or "Other Troops are marching toward the same target".
+        /// The join isn't worth it: the orange Cancel (left; Confirm and "Don't show this again today" are never tapped).
+        /// </summary>
+        private async Task CancelPopupOverDeployAsync(string character, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            var shot = await TakeScreenshotAsync(instance, logger);
+            if (shot == null || !TerrorRallyTask.IsDeployDimmed(shot)) return;
+            logger.LogInfo($"[{character}] {Name}: a confirmation popup over Deploy (too far to arrive in time?), cancelled");
+            await SaveDebugScreenshotAsync(instance, logger, $"join-popup-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "rallies"));
+            await ClickAsync(instance, logger, PopupCancelPoint);
+            await Task.Delay(1500, cancellationToken);
         }
 
         /// <summary>On the deploy screen: team flag (its saved troops and ratio) > Deploy. True when the screen closed (sent); false = still open (no free march?)</summary>

@@ -40,18 +40,30 @@ namespace Bot.Core.Tasks.Modules
         /// </summary>
         private async Task<string> HandleGarrisonAsync(string character, CastleBattleSettings settings, int instance, LogService logger, CancellationToken cancellationToken)
         {
-            int? healPercent = await ReadHealPercentAsync(instance, logger);
+            string? tooMany = await TooManyInjuredAsync(character, instance, logger);
             var march = await ReadMarchesAsync(character, instance, logger);
             if (Classify(march) != CastleBattlePhase.Garrisoned) return "";
-            if (healPercent >= HealBlocksJoinPercent)
+            if (tooMany != null)
             {
-                logger.LogInfo($"[{character}] Castle Battle: heal icon at {healPercent}%, recalling the garrison");
-                CastleBattleStatus.Set(character, CastleBattlePhase.Recalling, $"{healPercent}% injured");
+                logger.LogInfo($"[{character}] Castle Battle: {tooMany} injured, recalling the garrison");
+                CastleBattleStatus.Set(character, CastleBattlePhase.Recalling, $"{tooMany} injured");
                 string recalled = await RecallMarchesAsync(character, instance, logger, cancellationToken);
-                return $", {recalled} (heal {healPercent}%)";
+                return $", {recalled} ({tooMany} injured)";
             }
             return await ReinforceGarrisonAsync(character, settings, march, instance, logger, cancellationToken)
                 ? ", sent a march to the garrison" : "";
+        }
+
+        /// <summary>
+        /// Too many injured to hold a building: the heal icon at <see cref="HealBlocksJoinPercent"/>% or more, on the Flamedragon
+        /// battlefield (no percentage there) the last count read at <see cref="FlamedragonMaxInjured"/> or more. The amount, else null.
+        /// </summary>
+        private async Task<string?> TooManyInjuredAsync(string character, int instance, LogService logger)
+        {
+            if (CastleBattleStatus.Flamedragon)
+                return _injured.TryGetValue(character, out int count) && count >= FlamedragonMaxInjured ? $"{count:N0}" : null;
+            int? healPercent = await ReadHealPercentAsync(instance, logger);
+            return healPercent >= HealBlocksJoinPercent ? $"{healPercent}%" : null;
         }
 
         /// <summary>Sends one more march into the garrisoned building when due. True when one was sent.</summary>
