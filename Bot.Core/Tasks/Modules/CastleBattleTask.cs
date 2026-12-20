@@ -369,7 +369,12 @@ namespace Bot.Core.Tasks.Modules
         {
             var icon = await FindHealIconAsync(instance, logger);
             if (icon.found) await ClickCenterInRectAsync(instance, logger, icon.rect);
-            else return false;
+            else
+            {
+                // no heal icon = nothing injured (both characters 14:35 UTC 2026-12-20): else the unknown count blocked every join
+                if (CastleBattleStatus.Flamedragon) _injured[character] = 0;
+                return false;
+            }
             await Task.Delay(1500, cancellationToken);
             if ((await MatchAsync(HealTitleTemplate, HealTitleArea, Threshold, instance, logger)).found) return true;
             logger.LogWarning($"[{character}] Castle Battle: the heal icon did not open Heal Injured");
