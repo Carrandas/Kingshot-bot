@@ -170,7 +170,12 @@ namespace Bot.Core.Tasks.Modules
                 await Task.Delay(1500, cancellationToken);
                 await ClickCenterInRectAsync(instance, logger, go);
                 // the battlefield loads slowly with the crowd
-                if (await WaitForAsync(() => IsOnBattlefieldAsync(instance, logger), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(1), cancellationToken)) return true;
+                if (await WaitForAsync(() => IsOnBattlefieldAsync(instance, logger), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(1), cancellationToken))
+                {
+                    // the bottom icons draw after the right column (llsa 15:35:54 UTC: no heal icon yet, taken for 0 injured)
+                    await Task.Delay(4000, cancellationToken);
+                    return true;
+                }
                 if (!(await MatchAsync(GoOccupyTemplate, GoOccupyArea, Threshold, instance, logger)).found) break;
                 logger.LogInfo($"[{character}] Flamedragon: still on the event page after Go Occupy, tapping it again");
             }
