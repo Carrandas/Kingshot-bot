@@ -91,7 +91,7 @@ namespace Bot.Core.Tasks.Modules
             if (joined > 0) CastleBattleStatus.Set(character, CastleBattlePhase.JoinedWaitingToMarch, $"joined {joined}");
             else ReportMarchState(character, await ReadMarchesAsync(character, instance, logger));
 
-            string left = CastleBattleStatus.FlamedragonLeaveAfterPass ? await LeaveBattlefieldAsync(character, instance, logger, cancellationToken) : "";
+            string left = CastleBattleStatus.FlamedragonLeaveAfterPass ? await HuntThenLeaveAsync(character, locator, instance, logger, cancellationToken) : "";
             return TaskExecutionDetails.Succeeded(PassSummary(character, hunt, $"healed {healed} rounds, joined {joined} rallies{garrison}") + left);
         }
 
@@ -111,6 +111,17 @@ namespace Bot.Core.Tasks.Modules
             await SaveDebugScreenshotAsync(instance, logger, $"not-on-battlefield-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "flamedragon"));
             await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
             return false;
+        }
+
+        /// <summary>
+        /// End of a pass with two characters: the heals stop 45 s before a refresh, so this character hunts it first (Asli
+        /// 13:59:26 UTC left instead), then leaves the battlefield for the switch
+        /// </summary>
+        private async Task<string> HuntThenLeaveAsync(string character, LocatorService locator, int instance, LogService logger, CancellationToken cancellationToken)
+        {
+            string late = FlamedragonHunt.RefreshSoon(DateTime.UtcNow) ? await HuntIfDueAsync(character, instance, logger, cancellationToken) : "";
+            if (late.Length > 0) await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
+            return late + await LeaveBattlefieldAsync(character, instance, logger, cancellationToken);
         }
 
         private static string PassSummary(string character, string hunt, string rest)
@@ -175,8 +186,9 @@ namespace Bot.Core.Tasks.Modules
             await ClickAsync(instance, logger, TownPoint);
             if (!await PollAsync(async () => (await MatchAsync(LeaveWarningTemplate, LeaveWarningArea, Threshold, instance, logger)).found, 10, cancellationToken))
             {
-                logger.LogWarning($"[{character}] Flamedragon: no leave warning after Town");
-                return ", leaving: no warning";
+                // from 13:50 UTC on 2026-12-20 Town went straight to the city (the switch after it took the usual 12 s)
+                logger.LogInfo($"[{character}] Flamedragon: no leave warning after Town (straight to the city)");
+                return ", left the battlefield";
             }
             await ClickAsync(instance, logger, LeaveConfirmPoint);
             await Task.Delay(5000, cancellationToken);   // the city loads
