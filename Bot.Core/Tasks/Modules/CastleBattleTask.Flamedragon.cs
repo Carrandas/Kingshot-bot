@@ -108,7 +108,7 @@ namespace Bot.Core.Tasks.Modules
             if (await WaitForAsync(() => IsOnBattlefieldAsync(instance, logger), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(1), cancellationToken)
                 || await GoOccupyAsync(character, locator, instance, logger, cancellationToken)) return true;
 
-            logger.LogWarning($"[{character}] Flamedragon: not on the battlefield (no Crystal Skills button or compass) and Go Occupy didn't bring it back");
+            logger.LogWarning($"[{character}] Flamedragon: not on the battlefield (no Crystal Skills button) and Go Occupy didn't bring it back");
             await SaveDebugScreenshotAsync(instance, logger, $"not-on-battlefield-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "flamedragon"));
             await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
             return false;
@@ -131,13 +131,11 @@ namespace Bot.Core.Tasks.Modules
             return hunt.Length > 0 ? $"{hunt.TrimStart(',', ' ')}; {rest}{injured}" : $"{rest}{injured}";
         }
 
-        // the right column shows the Crystal Skills button or (Asli and llsa from 13:30 UTC on 2026-12-20) a compass in its
-        // place: either one marks the battlefield. Compass 0.90-1.00 on the battlefield, <= 0.50 on every other recorded frame
-        private static readonly string CompassButtonTemplate = Path.Combine("flamedragon", "compass-button.png");
-
+        // the battlefield's right column has the Crystal Skills button; the home kingdom map a compass in its place (coordinate
+        // pill "#196 X:774 Y:729" there, "X:257 Y:195" on the battlefield). From 13:30 UTC on 2026-12-20 the compass was taken
+        // for the battlefield for two hours: the passes healed and joined from the home map, the hunts found no Escort tile
         private async Task<bool> IsOnBattlefieldAsync(int instance, LogService logger) =>
-            (await MatchAsync(CrystalButtonTemplate, CrystalButtonArea, Threshold, instance, logger)).found
-            || (await MatchAsync(CompassButtonTemplate, CrystalButtonArea, Threshold, instance, logger)).found;
+            (await MatchAsync(CrystalButtonTemplate, CrystalButtonArea, Threshold, instance, logger)).found;
 
         /// <summary>
         /// Back onto the battlefield after a character switch (llsa 2026-12-20: the game opened in the city): the right
@@ -166,12 +164,20 @@ namespace Bot.Core.Tasks.Modules
                 await SaveDebugScreenshotAsync(instance, logger, $"no-go-occupy-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "flamedragon"));
                 return false;
             }
-            await ClickCenterInRectAsync(instance, logger, go);
-            // the battlefield loads slowly with the crowd. Already on it, Go Occupy does nothing and the page stays: Back closes it
-            if (await WaitForAsync(() => IsOnBattlefieldAsync(instance, logger), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(1), cancellationToken)) return true;
+            // llsa 13:29 UTC: one tap left the page open (too early, the page still settling?); by hand the tap loaded the battlefield
+            for (int tap = 0; tap < 3; tap++)
+            {
+                await Task.Delay(1500, cancellationToken);
+                await ClickCenterInRectAsync(instance, logger, go);
+                // the battlefield loads slowly with the crowd
+                if (await WaitForAsync(() => IsOnBattlefieldAsync(instance, logger), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(1), cancellationToken)) return true;
+                if (!(await MatchAsync(GoOccupyTemplate, GoOccupyArea, Threshold, instance, logger)).found) break;
+                logger.LogInfo($"[{character}] Flamedragon: still on the event page after Go Occupy, tapping it again");
+            }
+            await SaveDebugScreenshotAsync(instance, logger, $"go-occupy-stuck-{DateTime.Now:HHmmss}.png", Path.Combine("screenshots", "flamedragon"));
             if ((await MatchAsync(GoOccupyTemplate, GoOccupyArea, Threshold, instance, logger)).found)
                 await ClickAsync(instance, logger, BackPoint);
-            return await WaitForAsync(() => IsOnBattlefieldAsync(instance, logger), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(1), cancellationToken);
+            return false;
         }
 
         private static readonly Point TownPoint = new(652, 1202);          // bottom right Town (the locator's map-view.png)
