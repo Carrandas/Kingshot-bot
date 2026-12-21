@@ -7,7 +7,7 @@
 # the output.)
 #
 # Requirements:
-#   - .NET 10 SDK
+#   - .NET 11 SDK
 #   - NSIS (https://nsis.sourceforge.io/) only if you want the installer;
 #     otherwise pass -SkipInstaller.
 #
