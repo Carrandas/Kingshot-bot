@@ -140,6 +140,10 @@ namespace Bot.Core.Tasks.Modules
                 if (!postLoad.InKnownView)
                 {
                     logger.LogError($"[{account.AccountName}] ❌ Failed to reach a known view after {postLoad.Attempts} attempts ({(DateTime.UtcNow - postLoad.StartTime).TotalSeconds:F1}s)");
+                    // What the game showed instead (2026-12-21: a server maintenance notice Back can't close)
+                    string shot = $"startup-failed-{DateTime.Now:yyyyMMdd-HHmmss}.png";
+                    await SaveDebugScreenshotAsync(account.InstanceNumber, logger, shot, Path.Combine("screenshots", "startup"));
+                    logger.LogInfo($"[{account.AccountName}] Screen saved to logs/screenshots/startup/{shot}");
                     logger.LogInfo($"[{account.AccountName}] 🔄 Initiating recovery sequence...");
                     UpdatePhaseStatus(account.InstanceNumber, account.AccountName, "Recovery Needed");
                     return TaskExecutionDetails.FailedWith(
