@@ -33,7 +33,7 @@ namespace Bot.Core.Tasks.Modules
 
         // UI element coordinates
         private static readonly Point ProfileButtonPoint = new Point(40, 41);
-        private static readonly Rectangle SettingsButtonArea = new Rectangle(560, 1221, 117, 38);  // 560,1221 to 677,1259
+        private static readonly Rectangle SettingsButtonArea = new Rectangle(540, 1190, 180, 90);   // label at (577,1239) after the 2026-12-21 update (was ~1228)
         private static readonly Rectangle CharactersButtonArea = new Rectangle(53, 293, 73, 72);   // 53,293 to 126,365
         private static readonly Rectangle CharacterListArea = new Rectangle(60, 220, 600, 900);    // Characters panel below "Create new character"
         private const int ListBottomY = 1100;                                                      // the panel ends here; lower rows need a scroll
