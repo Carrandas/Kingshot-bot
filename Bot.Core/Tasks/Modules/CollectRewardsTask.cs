@@ -25,7 +25,7 @@ namespace Bot.Core.Tasks.Modules
     /// the back arrow, and a blank spot on the screen border to dismiss a reward popup.
     /// Nothing is ever tapped by "searching for a button" inside the store content area.
     /// </summary>
-    public class CollectRewardsTask : BaseTaskWithCommonPatterns, IScheduledTask
+    public partial class CollectRewardsTask : BaseTaskWithCommonPatterns, IScheduledTask
     {
         public override TaskType TaskType => TaskType.CollectRewards;
         public override string Name => "Collect Store Rewards";
@@ -367,6 +367,9 @@ namespace Bot.Core.Tasks.Modules
                 run.Claims++;
                 await FinishClaimAsync(instance, logger, run.Claims, cancellationToken);
             }
+
+            // The free pack gives the Weekly Deal track's first point, so its milestones are looked at after it
+            run.Claims += await ClaimWeeklyMilestonesAsync(account, logger, instance, run.Claims, cancellationToken);
 
             if ((await MatchAsync(CardsTabTemplate, CardsTabArea, CardsThreshold, instance, logger)).found)
                 run.CardClaims += await ClaimCardsAsync(account, logger, instance, cancellationToken);
