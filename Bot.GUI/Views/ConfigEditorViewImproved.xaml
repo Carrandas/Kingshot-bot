@@ -1032,6 +1032,9 @@
                                                 <CheckBox Content="Keep troop training" Margin="0,4,0,0"
                                                           IsChecked="{Binding SelectedAccount.AllianceMobilizationSettings.KeepTroopTraining}"
                                                           ToolTip="Accept an own &quot;Raise Power by training/promoting troops&quot; mission."/>
+                                                <CheckBox Content="Train with speedups after accepting a troop mission" Margin="20,4,0,0"
+                                                          IsChecked="{Binding SelectedAccount.AllianceMobilizationSettings.TrainWithSpeedups}"
+                                                          ToolTip="Once a troop training mission is accepted: finish the training queue with the least time left with training speedups (Quick Use; gems are never used), then train new troops in the idle queues."/>
                                                 <Grid Margin="0,6,0,0">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="140"/>

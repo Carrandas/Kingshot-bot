@@ -21,7 +21,7 @@ using System.Text.Json;
 
 namespace Bot.Core.Tasks.Modules
 {
-    public class TroopTrainingTask : BaseTaskWithCommonPatterns
+    public partial class TroopTrainingTask : BaseTaskWithCommonPatterns
     {
         public override TaskType TaskType => TaskType.TroopTraining;
         public override string Name => "Troop Training";

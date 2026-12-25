@@ -50,5 +50,29 @@ namespace Bot.Core.Tests
         [TestCase("+", null)]
         public void ParsePoints(string text, int? expected) =>
             Assert.That(AllianceMobilizationTask.ParsePoints(text), Is.EqualTo(expected));
+
+        [TestCase(Troops, true)]
+        [TestCase(Heal, false)]      // heal troops is not training
+        [TestCase(Terror, false)]
+        [TestCase(null, false)]
+        public void IsTrainingMission(string? description, bool expected) =>
+            Assert.That(AllianceMobilizationTask.IsTrainingMission(description), Is.EqualTo(expected));
+
+        [Test]
+        public void TrainWithSpeedups_IsOnByDefault() =>
+            Assert.That(new AllianceMobilizationSettings().TrainWithSpeedups, Is.True);
+
+        [Test]
+        public void ShortestTraining_PicksTheQueueWithTheLeastTimeLeft_IgnoresIdle()
+        {
+            static TroopTrainingTask.TroopStatusInfo Row(string type, int minutes, bool ready = false) =>
+                new() { TroopType = type, IsReady = ready, RemainingTime = System.TimeSpan.FromMinutes(minutes) };
+            var rows = new[] { Row("Infantry", 1036), Row("Cavalry", 0, ready: true), Row("Archers", 553) };
+            Assert.Multiple(() =>
+            {
+                Assert.That(TroopTrainingTask.ShortestTraining(rows)?.TroopType, Is.EqualTo("Archers"));
+                Assert.That(TroopTrainingTask.ShortestTraining(new[] { Row("Cavalry", 0, ready: true) }), Is.Null);
+            });
+        }
     }
 }

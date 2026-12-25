@@ -121,7 +121,7 @@ namespace Bot.Core.Tasks.Modules
                 }
 
                 var settings = account.AllianceMobilizationSettings ?? new AllianceMobilizationSettings();
-                var (own, attempts) = await HandleOwnMissionsAsync(account, logger, instance, settings, cancellationToken);
+                var (own, attempts, ownTraining) = await HandleOwnMissionsAsync(account, logger, instance, settings, cancellationToken);
 
                 var (state, noRightsHit, completed) = await RefreshOpenMissionsAsync(account, logger, instance, accountKey, settings, attempts, cancellationToken);
                 // A run that broke off (popup missing, screen changed) is retried on the next cycle
@@ -132,6 +132,7 @@ namespace Bot.Core.Tasks.Modules
                 await locatorService.EnsureViewAsync(ViewType.BaseView, instance, cancellationToken);
 
                 string result = own + DescribeResult(state, noRightsHit, settings.RefreshOpenMissions);
+                result += await TrainAndClaimAsync(account, logger, instance, settings.TrainWithSpeedups && (ownTraining || state.TrainingAccepted), cancellationToken);
                 if (!completed && !noRightsHit) return TaskExecutionDetails.Failed($"Stopped early, {result}");
                 logger.LogInfo($"[{account.AccountName}] Alliance Mobilization done: {result}");
                 return TaskExecutionDetails.Succeeded(result);
@@ -145,6 +146,29 @@ namespace Bot.Core.Tasks.Modules
                 logger.LogError($"[{account.AccountName}] Error in Alliance Mobilization: {ex.Message}");
                 return TaskExecutionDetails.Failed(ex.Message);
             }
+        }
+
+        /// <summary>
+        /// A troop training mission was accepted: the queue with the least time left is finished with speedups and the
+        /// idle queues trained (<see cref="TroopTrainingTask.SpeedUpAndTrainAsync"/>), then the mission's points are
+        /// claimed (its card shows the green Completed once the finished troops raised the power: Asli's 120K mission
+        /// was done by one cavalry batch, +165K, 2026-12-24). Returns "; summary" ("" when not due); ends in the base view.
+        /// </summary>
+        private async Task<string> TrainAndClaimAsync(AccountSettings account, LogService logger, int instance, bool due, CancellationToken cancellationToken)
+        {
+            if (!due) return "";
+            string trained = await new TroopTrainingTask().SpeedUpAndTrainAsync(account, logger, cancellationToken);
+            var locator = new LocatorService(logger, account, TaskType);
+            await locator.EnsureViewAsync(ViewType.BaseView, instance, cancellationToken);
+            if (await OpenMobilizationAsync(account, logger, instance, cancellationToken) != null)
+                return "; " + trained + ", mission points not claimed (screen did not open)";
+
+            await ScrollToTopAsync(instance, logger, cancellationToken);
+            int claimed = await ClaimCompletedAsync(account, logger, instance, cancellationToken);
+            await ClickAsync(instance, logger, BackArrowPoint);
+            await Task.Delay(1500, cancellationToken);
+            await locator.EnsureViewAsync(ViewType.BaseView, instance, cancellationToken);
+            return "; " + trained + (claimed > 0 ? $", {claimed} mission reward(s) claimed" : ", mission not completed yet");
         }
 
         private static TaskExecutionDetails? CheckSkip(string accountKey)
@@ -272,6 +296,7 @@ namespace Bot.Core.Tasks.Modules
             public int Refreshed;
             public int Accepted;
             public int Claimed;
+            public bool TrainingAccepted;   // a troop training mission was accepted: train with speedups after the walk
             public Rectangle? LastTarget;
             public readonly HashSet<Rectangle> Checked = new();   // open cards looked at on this page (accepted or not wanted)
 

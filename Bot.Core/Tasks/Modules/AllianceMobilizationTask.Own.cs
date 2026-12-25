@@ -56,45 +56,47 @@ namespace Bot.Core.Tasks.Modules
         internal enum OwnMissionAction { Accept, Refresh, Leave }
 
         /// <summary>
-        /// Free attempt, then the own missions. Returns the summary for the result ("" when nothing was done) and the
-        /// attempts left (null when unread).
+        /// Free attempt, then the own missions. Returns the summary for the result ("" when nothing was done), the
+        /// attempts left (null when unread) and whether a troop training mission was accepted.
         /// </summary>
-        private async Task<(string Summary, int? Attempts)> HandleOwnMissionsAsync(AccountSettings account, LogService logger, int instance, AllianceMobilizationSettings settings, CancellationToken cancellationToken)
+        private async Task<(string Summary, int? Attempts, bool TrainingAccepted)> HandleOwnMissionsAsync(AccountSettings account, LogService logger, int instance, AllianceMobilizationSettings settings, CancellationToken cancellationToken)
         {
             await ScrollToTopAsync(instance, logger, cancellationToken);
             bool free = await ClaimFreeAttemptAsync(account, logger, instance, cancellationToken);
             int claimed = await ClaimCompletedAsync(account, logger, instance, cancellationToken);
             string done = (free ? "free attempt claimed, " : "") + (claimed > 0 ? $"{claimed} reward(s) claimed, " : "");
             if (!settings.KeepTerror && !settings.KeepTroopTraining)
-                return (done.Length > 0 ? done.TrimEnd(',', ' ') + "; " : "", null);
+                return (done.Length > 0 ? done.TrimEnd(',', ' ') + "; " : "", null, false);
 
             var shot = await TakeScreenshotAsync(instance, logger);
-            if (shot == null) return ("", null);
+            if (shot == null) return ("", null, false);
             List<Point> coins;
             using (var gray = Cv2.ImDecode(shot, ImreadModes.Grayscale)) coins = FindOwnCoins(gray);
             int? attempts = ReadAttempts(shot);
             logger.LogInfo($"[{account.AccountName}] Alliance Mobilization: {coins.Count} own mission(s) open, attempts {attempts?.ToString() ?? "unread"}");
 
-            var (accepted, refreshed) = await HandleOwnMissionsAsync(account, logger, instance, settings, coins, attempts, cancellationToken);
+            var (accepted, refreshed, training) = await HandleOwnMissionsAsync(account, logger, instance, settings, coins, attempts, cancellationToken);
             int? left = attempts is { } a ? Math.Max(0, a - accepted) : null;
-            return ($"{done}own missions: {accepted} accepted, {refreshed} refreshed; ", left);
+            return ($"{done}own missions: {accepted} accepted, {refreshed} refreshed; ", left, training);
         }
 
-        private async Task<(int Accepted, int Refreshed)> HandleOwnMissionsAsync(AccountSettings account, LogService logger, int instance,
+        private async Task<(int Accepted, int Refreshed, bool TrainingAccepted)> HandleOwnMissionsAsync(AccountSettings account, LogService logger, int instance,
             AllianceMobilizationSettings settings, List<Point> coins, int? attempts, CancellationToken cancellationToken)
         {
             int accepted = 0, refreshed = 0;
+            bool training = false;
             foreach (var coin in coins)
             {
-                var done = await HandleOwnMissionAsync(account, logger, instance, settings, coin, attempts, cancellationToken);
+                var (done, isTraining) = await HandleOwnMissionAsync(account, logger, instance, settings, coin, attempts, cancellationToken);
                 if (done == OwnMissionAction.Accept)
                 {
                     accepted++;
+                    training |= isTraining;
                     if (attempts > 0) attempts--;
                 }
                 else if (done == OwnMissionAction.Refresh) refreshed++;
             }
-            return (accepted, refreshed);
+            return (accepted, refreshed, training);
         }
 
         /// <summary>Taps every green Completed on the visible list (claims the mission's points). Returns how many.</summary>
@@ -135,8 +137,8 @@ namespace Bot.Core.Tasks.Modules
             return true;
         }
 
-        /// <summary>Opens one own mission and accepts, refreshes or closes it. Returns what was done.</summary>
-        private async Task<OwnMissionAction> HandleOwnMissionAsync(AccountSettings account, LogService logger, int instance,
+        /// <summary>Opens one own mission and accepts, refreshes or closes it. Returns what was done and whether it is a troop training mission.</summary>
+        private async Task<(OwnMissionAction Action, bool Training)> HandleOwnMissionAsync(AccountSettings account, LogService logger, int instance,
             AllianceMobilizationSettings settings, Point coin, int? attempts, CancellationToken cancellationToken)
         {
             string name = account.AccountName;
@@ -150,10 +152,11 @@ namespace Bot.Core.Tasks.Modules
             {
                 logger.LogWarning($"[{name}] Alliance Mobilization: Exclusive Mission popup did not open ({accept.confidence:F2})");
                 await ClosePopupAsync(instance, logger, cancellationToken);
-                return OwnMissionAction.Leave;
+                return (OwnMissionAction.Leave, false);
             }
 
             var (description, shown) = ReadMissionPopup(shot);
+            bool training = IsTrainingMission(description);
             // An unread badge leaves the mission alone: its points could be half of what the popup says
             var action = bonus == null ? OwnMissionAction.Leave : DecideOwnMission(description, BasePoints(shown, bonus), settings);
             logger.LogInfo($"[{name}] Alliance Mobilization: own mission \"{description}\" {DescribeWorth(shown, bonus)}: {action}");
@@ -166,12 +169,12 @@ namespace Bot.Core.Tasks.Modules
             switch (action)
             {
                 case OwnMissionAction.Accept:
-                    return await AcceptMissionAsync(account, logger, instance, accept.rect, cancellationToken);
+                    return (await AcceptMissionAsync(account, logger, instance, accept.rect, cancellationToken), training);
                 case OwnMissionAction.Refresh:
-                    return await RefreshOwnMissionAsync(account, logger, instance, cancellationToken);
+                    return (await RefreshOwnMissionAsync(account, logger, instance, cancellationToken), false);
                 default:
                     await ClosePopupAsync(instance, logger, cancellationToken);
-                    return OwnMissionAction.Leave;
+                    return (OwnMissionAction.Leave, false);
             }
         }
 
@@ -218,6 +221,7 @@ namespace Bot.Core.Tasks.Modules
             if (await AcceptMissionAsync(account, logger, instance, accept.rect, cancellationToken) == OwnMissionAction.Accept)
             {
                 state.Accepted++;
+                state.TrainingAccepted |= IsTrainingMission(description);
                 if (state.Attempts > 0) state.Attempts--;
             }
             else state.Attempts = 0;   // purchase popup or no change: don't try again this run
@@ -274,7 +278,11 @@ namespace Bot.Core.Tasks.Modules
         // "train", not "troop": a heal-troops mission must not count as training
         private static bool IsKeptKind(string description, AllianceMobilizationSettings settings) =>
             (settings.KeepTerror && description.Contains("terror", StringComparison.OrdinalIgnoreCase))
-            || (settings.KeepTroopTraining && description.Contains("train", StringComparison.OrdinalIgnoreCase));
+            || (settings.KeepTroopTraining && IsTrainingMission(description));
+
+        /// <summary>"Raise 120,000 Power by training/promoting troops"</summary>
+        internal static bool IsTrainingMission(string? description) =>
+            description?.Contains("train", StringComparison.OrdinalIgnoreCase) == true;
 
         /// <summary>The red dot on the "+" (only there while the daily free attempt is unclaimed)</summary>
         internal static bool HasRedDot(byte[] screenshot)

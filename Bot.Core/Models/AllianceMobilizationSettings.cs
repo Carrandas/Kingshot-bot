@@ -16,6 +16,7 @@ namespace Bot.Core.Models
         private bool _keepTroopTraining = true;
         private int _minPoints = 300;
         private bool _refreshOpenMissions = true;
+        private bool _trainWithSpeedups = true;
 
         /// <summary>Accept an own "Defeat Terror" mission</summary>
         [JsonPropertyName("keepTerror")]
@@ -47,6 +48,17 @@ namespace Bot.Core.Models
         {
             get => _refreshOpenMissions;
             set => Set(ref _refreshOpenMissions, value);
+        }
+
+        /// <summary>
+        /// After accepting a troop training mission: finish the training queue with the least time left with the
+        /// training speedups (Quick Use), then train new troops in the idle queues
+        /// </summary>
+        [JsonPropertyName("trainWithSpeedups")]
+        public bool TrainWithSpeedups
+        {
+            get => _trainWithSpeedups;
+            set => Set(ref _trainWithSpeedups, value);
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
