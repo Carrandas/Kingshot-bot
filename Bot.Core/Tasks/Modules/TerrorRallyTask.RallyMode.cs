@@ -41,9 +41,10 @@ namespace Bot.Core.Tasks.Modules
             using var image = Cv2.ImDecode(shot, ImreadModes.Color);
             using var hsv = image.CvtColor(ColorConversionCodes.BGR2HSV);
             int own = 0;
+            int firstIconY = FirstIconY + ReadMarchTracker(shot).PanelOffset;
             for (int row = 0; row < PanelRows; row++)
             {
-                int y = FirstIconY + row * RowPitch;
+                int y = firstIconY + row * RowPitch;
                 if (!MatchScreenshot(shot, MarchingEyeTemplate, new Rectangle(180, y - 30, 70, 60), EyeThreshold, instance, logger).found) continue;
                 var (teal, beige) = IconColours(hsv, y);
                 if (teal >= OwnTealMin && beige < OwnBeigeMax) own++;

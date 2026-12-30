@@ -35,6 +35,8 @@ namespace Bot.Core.Tasks.Modules
         // Marching tracker, top left of the map: "Marching 1/6", then one row per march ("Rallying" / target "X:650, Y:600" / ...)
         private static readonly Rectangle MarchCountArea = new Rectangle(175, 200, 80, 30);
         private static readonly Rectangle MarchRowArea = new Rectangle(58, 244, 190, 30);
+        // the row of buff icons under the avatar pushes the whole panel 23 px down (2026-12-29: the count read 0/0 there)
+        private static readonly int[] PanelOffsets = { 0, 23 };
 
         protected static readonly System.Drawing.Point BackPoint = new System.Drawing.Point(45, 40);
         protected static readonly System.Drawing.Point DeployPoint = new System.Drawing.Point(548, 1215);
@@ -55,6 +57,12 @@ namespace Bot.Core.Tasks.Modules
         internal sealed record MarchInfo(int Busy, int Total, string FirstRow)
         {
             public bool HasFreeQueue => Total == 0 || Busy < Total;
+            /// <summary>How far down the panel sits: 0, or 23 px with buff icons above it</summary>
+            public int PanelOffset { get; init; }
+            /// <summary>The count shows but didn't parse: marches are out, how many is unknown</summary>
+            public bool Unreadable { get; init; }
+            /// <summary>No panel at all: nothing is out (or something covers the map)</summary>
+            public bool NoneOut => Busy == 0 && !Unreadable;
         }
 
         private protected async Task<MarchInfo> ReadMarchTrackerAsync(int instance, LogService logger)
@@ -80,23 +88,35 @@ namespace Bot.Core.Tasks.Modules
         internal static MarchInfo ReadMarchTracker(byte[] screenshot, out bool unreadable)
         {
             using var image = Cv2.ImDecode(screenshot, ImreadModes.Color);
-            string row = ReadWhiteText(image, MarchRowArea, null);
-            using var digits = MarchCountMask(image, out int glyphs);
+            var info = new MarchInfo(0, 0, "");
+            foreach (int offset in PanelOffsets)
+            {
+                var read = ReadMarchTrackerAt(image, offset);
+                if (read.Total > 0 || read.Unreadable) info = read;
+                if (read.Total > 0) break;
+            }
+            unreadable = info.Unreadable;
+            return info;
+        }
+
+        private static MarchInfo ReadMarchTrackerAt(Mat image, int offset)
+        {
+            using var digits = MarchCountMask(image, offset, out int glyphs);
+            if (glyphs == 0) return new MarchInfo(0, 0, "");
             string count = MaskedTextOcr.Recognize(MaskedTextOcr.Engine(2, Tesseract.PageSegMode.SingleLine, "0123456789/"), digits);
             var m = Regex.Match(count, @"(\d)\s*/\s*(\d)", RegexOptions.None, RegexTimeouts.Default);
-            unreadable = !m.Success && glyphs >= 3;
-            return m.Success
-                ? new MarchInfo(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), row)
-                : new MarchInfo(0, 0, row);
+            if (!m.Success) return new MarchInfo(0, 0, "") { PanelOffset = offset, Unreadable = glyphs >= 3 };
+            string row = ReadWhiteText(image, MarchRowArea with { Y = MarchRowArea.Y + offset }, null);
+            return new MarchInfo(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), row) { PanelOffset = offset };
         }
 
         /// <summary>
         /// The count's white glyphs only ("1", "/", "6": tops 6-7 px into the area, 15-18 px tall, 5-13 px wide). The map
         /// behind the tracker (white names, snow, castle walls) leaves other white shapes in the area that garbled the OCR.
         /// </summary>
-        private static Mat MarchCountMask(Mat image, out int glyphs)
+        private static Mat MarchCountMask(Mat image, int offset, out int glyphs)
         {
-            var roi = new Rect(MarchCountArea.X, MarchCountArea.Y, MarchCountArea.Width, MarchCountArea.Height).Intersect(new Rect(0, 0, image.Width, image.Height));
+            var roi = new Rect(MarchCountArea.X, MarchCountArea.Y + offset, MarchCountArea.Width, MarchCountArea.Height).Intersect(new Rect(0, 0, image.Width, image.Height));
             using var region = new Mat(image, roi);
             using var hsv = region.CvtColor(ColorConversionCodes.BGR2HSV);
             using var mask = hsv.InRange(new Scalar(0, 0, 200), new Scalar(180, 60, 255));
@@ -125,7 +145,7 @@ namespace Bot.Core.Tasks.Modules
 
         private static readonly string RecallArrowTemplate = Path.Combine("bearhunt", "recall-arrow.png");  // Marching panel's return arrow: 0.94-1.00 on gathering and reinforcing rows, <= 0.82 on a rally's eye
         private static readonly string RecallTitleTemplate = Path.Combine("bearhunt", "recall-title.png");  // "Recall squad?" popup: 1.00, <= 0.32 elsewhere
-        private static readonly Rectangle RecallArrowArea = new Rectangle(180, 230, 70, 380);   // the panel's 6 rows, 61 px apart
+        private static readonly Rectangle RecallArrowArea = new Rectangle(180, 230, 70, 410);   // the panel's 6 rows, 61 px apart, at either panel offset
         private const double RecallArrowThreshold = 0.90;
         private static readonly Rectangle RecallTitleArea = new Rectangle(200, 400, 320, 100);
         private static readonly System.Drawing.Point RecallConfirmPoint = new System.Drawing.Point(512, 789);
@@ -157,11 +177,26 @@ namespace Bot.Core.Tasks.Modules
             return recalled > 0 ? $"recalled {recalled} marches" : NoMarchesToRecall;
         }
 
-        /// <summary>Waits on the map until the Marching tracker shows no march out (it hides when none is); false after <paramref name="timeout"/></summary>
+        private static readonly TimeSpan MarchesHomeLook = TimeSpan.FromSeconds(3);
+
+        /// <summary>
+        /// Waits on the map until the Marching tracker shows no march out (it hides when none is) on two looks in a row;
+        /// false after <paramref name="timeout"/>. Marches a recall missed (their return arrow still shows) are recalled again.
+        /// </summary>
         protected async Task<bool> WaitForMarchesHomeAsync(TimeSpan timeout, int instance, LogService logger, CancellationToken cancellationToken)
         {
-            if ((await ReadMarchTrackerAsync(instance, logger)).Busy == 0) return true;
-            return await WaitForAsync(async () => (await ReadMarchTrackerAsync(instance, logger)).Busy == 0, timeout, TimeSpan.FromSeconds(5), cancellationToken);
+            var until = DateTime.UtcNow + timeout;
+            int clearLooks = 0;
+            while (DateTime.UtcNow < until)
+            {
+                var tracker = await ReadMarchTrackerAsync(instance, logger);
+                string recalled = await RecallMarchesAsync(Name, instance, logger, cancellationToken);
+                clearLooks = tracker.NoneOut && recalled == NoMarchesToRecall ? clearLooks + 1 : 0;
+                if (clearLooks >= 2) return true;
+                if (clearLooks == 0) logger.LogInfo($"{Name}: waiting for the marches, {tracker.Busy}/{tracker.Total} out ({tracker.FirstRow}), {recalled}");
+                await Task.Delay(MarchesHomeLook, cancellationToken);
+            }
+            return false;
         }
 
         #endregion
@@ -277,15 +312,15 @@ namespace Bot.Core.Tasks.Modules
         internal readonly record struct JoinButton(System.Drawing.Point Center, bool Defensive);
 
         /// <summary>
-        /// Join buttons on screen, minus the rows at <paramref name="skipped"/> (screen y of "+"s already tried or passed over);
+        /// Join buttons on screen, minus our own rally and the rows at <paramref name="skipped"/> (screen y of "+"s already tried or passed over);
         /// when none are left, scrolls the list down slowly (full rallies show a grey "+") until it stops moving. A scroll clears
         /// <paramref name="skipped"/>: the rows moved, so those positions now hold other rallies (2026-11-10: a fresh rally's "+"
         /// landed near a joined one's old spot after the scroll and the joins stopped at 2).
         /// </summary>
-        private protected async Task<List<JoinButton>> FindJoinButtonsWithScrollAsync(int instance, LogService logger, CancellationToken cancellationToken, List<int>? skipped = null)
+        private protected async Task<List<JoinButton>> FindJoinButtonsWithScrollAsync(string character, int instance, LogService logger, CancellationToken cancellationToken, List<int>? skipped = null)
         {
             var screenshot = await TakeScreenshotAsync(instance, logger);
-            var buttons = NotSkipped(FindJoinButtons(screenshot), skipped);
+            var buttons = WithoutOwnRally(NotSkipped(FindJoinButtons(screenshot), skipped), screenshot, character, logger);
             int scrolls = 0;
             while (buttons.Count == 0 && screenshot != null && scrolls++ < MaxScrolls)
             {
@@ -295,7 +330,7 @@ namespace Bot.Core.Tasks.Modules
                 if (next == null || SameList(screenshot, next)) break;     // the end of the list
                 screenshot = next;
                 skipped?.Clear();
-                buttons = NotSkipped(FindJoinButtons(screenshot), skipped);
+                buttons = WithoutOwnRally(NotSkipped(FindJoinButtons(screenshot), skipped), screenshot, character, logger);
             }
             return buttons;
         }
@@ -363,12 +398,14 @@ namespace Bot.Core.Tasks.Modules
         /// <summary>"+" > team flag (its saved troops and ratio) > Deploy. True when the game went back to the War list.</summary>
         protected async Task<bool> JoinAsync(string character, System.Drawing.Point plus, int team, int instance, LogService logger, CancellationToken cancellationToken)
         {
+            var list = await TakeScreenshotAsync(instance, logger);
             await ClickAsync(instance, logger, plus);
             // polled instead of a fixed 2 s: goes on as soon as the deploy screen is up (the first look >= 700 ms after the tap,
             // past the 500 ms screenshot cache, which still holds the War list)
             if (!await WaitForDeployScreenAsync(true, instance, logger, cancellationToken))
             {
                 logger.LogWarning($"[{character}] {Name}: no deploy screen after the join button");
+                await RememberNotJoinableAsync(character, list, plus.Y, instance, logger);
                 await BackToWarAsync(instance, logger, cancellationToken);
                 return false;
             }

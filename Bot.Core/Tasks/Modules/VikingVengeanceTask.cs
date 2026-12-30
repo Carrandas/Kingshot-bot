@@ -78,6 +78,11 @@ namespace Bot.Core.Tasks.Modules
                     return TaskExecutionDetails.Succeeded(afterEvent);
                 }
 
+                // auto-join sends a rally into every queue the recall frees
+                string autoJoin = await SwitchAutoJoinOffAsync(character, instance, logger, cancellationToken);
+                logger.LogInfo($"[{character}] Viking Vengeance: {autoJoin}");
+                await locator.EnsureViewAsync(ViewType.MapView, instance, cancellationToken);
+
                 VikingStatus.SetState(character, "waiting for the troops");
                 if (!await WaitForMarchesHomeAsync(MarchesHomeTimeout, instance, logger, cancellationToken))
                     logger.LogWarning($"[{character}] Viking Vengeance: marches still out after {MarchesHomeTimeout.TotalMinutes:F0} min, reinforcing with what is home");

@@ -311,6 +311,31 @@ namespace Bot.Core.Tests
             Assert.That(BearHuntPlanner.JoinArrivesInTime(now, TimeSpan.FromSeconds(remainingSeconds), end), Is.EqualTo(expected));
         }
 
+        // both reads of Asli's own row on 2026-12-30, whose "+" opened the Invite screen
+        [TestCase("1.181.440/1.816.730", 1_816_730L)]
+        [TestCase("1.607.234/1816.730", 1_816_730L)]
+        [TestCase("1.457.0651644710", null)]   // no slash read
+        [TestCase("250.584/1", null)]
+        [TestCase("", null)]
+        public void RallyLimit_ReadsTheNumberAfterTheSlash(string read, long? expected) =>
+            Assert.That(Bot.Core.Tasks.Modules.RallyTaskBase.RallyLimit(read), Is.EqualTo(expected));
+
+        [Test]
+        public void ARallyThatOpenedNoDeployScreen_IsLeftAloneWhileItIsUp()
+        {
+            var now = new DateTime(2026, 12, 30, 13, 0, 53, DateTimeKind.Utc);
+            Bot.Core.Tasks.Modules.RallyTaskBase.MarkNotJoinable("own-rally-test", 1_816_730, now);
+            bool Skipped(string character, long limit, int minutes) =>
+                Bot.Core.Tasks.Modules.RallyTaskBase.IsNotJoinable(character, limit, now.AddMinutes(minutes));
+            Assert.Multiple(() =>
+            {
+                Assert.That(Skipped("own-rally-test", 1_816_730, 4), Is.True);
+                Assert.That(Skipped("own-rally-test", 1_816_730, 7), Is.False, "that rally is gone");
+                Assert.That(Skipped("own-rally-test", 1_662_300, 1), Is.False, "another rally");
+                Assert.That(Skipped("own-rally-test-2", 1_816_730, 1), Is.False, "another character may join it");
+            });
+        }
+
         // OCR of War rows' leaders garbles the tag's brackets: "KFCIMAS SCHUIL24", "[KFC|Darth Vader" (2026-11-08)
         [TestCase("[KFC]llsa", "[KFC]llsa", true)]
         [TestCase("KFCIllsa", "[KFC]llsa", true)]

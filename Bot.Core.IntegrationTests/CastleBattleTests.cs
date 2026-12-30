@@ -60,6 +60,17 @@ namespace Bot.Core.IntegrationTests
             Assert.That(CastleBattleTask.Classify(info), Is.EqualTo(expected), $"row '{info.FirstRow}'");
         }
 
+        // buff icons under the avatar push the panel 23 px down (llsa 2026-12-29): it read 0/0, taken for "all marches home"
+        [TestCase("march-panel-low-2of6.png", 2)]
+        [TestCase("march-panel-low-6of6.png", 6)]
+        public void ReadsTheLowerMarchTracker(string screenshot, int busy)
+        {
+            var info = CastleBattleTask.ReadMarchTracker(Fixtures.Load(screenshot));
+
+            Assert.That((info.Busy, info.Total, info.PanelOffset, info.NoneOut), Is.EqualTo((busy, 6, 23, false)), $"row '{info.FirstRow}'");
+            Assert.That(info.FirstRow, Does.Match("Reinforcing|Returning"));
+        }
+
         // white map shapes behind the count (a name label below, a wall at the right edge; the digits keep their dark outline) must not garble "1/6"
         [Test]
         public void ReadsTheMarchCount_WithWhiteShapesBehindIt()

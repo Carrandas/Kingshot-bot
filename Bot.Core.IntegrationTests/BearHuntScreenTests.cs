@@ -86,6 +86,34 @@ namespace Bot.Core.IntegrationTests
             });
         }
 
+        // llsa's rally on Asli's War list (2026-12-30): ours only when llsa is looking
+        [TestCase("[KFC]llsa", true)]
+        [TestCase("[KFC]Asli", false)]
+        public void OwnRally_ByTheLeadersName(string character, bool own)
+        {
+            byte[] shot = Fixtures.Load("war-row-llsa.png");
+            using var image = OpenCvSharp.Cv2.ImDecode(shot, OpenCvSharp.ImreadModes.Color);
+            var button = RallyTaskBase.FindJoinButtons(shot).Single();
+
+            Assert.That(RallyTaskBase.IsOwnRow(image, button.Center.Y, character), Is.EqualTo(own));
+            Assert.That(RallyTaskBase.RallyLimit(RallyTaskBase.ReadRallyTroops(image, button.Center.Y)), Is.EqualTo(1_686_210));
+        }
+
+        // synthetic: the name line recoloured, in case the game shows our own name in a colour (Asli's read "[KECAs]" on 2026-12-30)
+        [TestCase(60, 160, 40)]    // green (BGR)
+        [TestCase(200, 120, 30)]   // blue
+        [TestCase(30, 110, 230)]   // orange
+        public void OwnRally_ByAColouredName(int b, int g, int r)
+        {
+            using var image = OpenCvSharp.Cv2.ImDecode(Fixtures.Load("war-row-llsa.png"), OpenCvSharp.ImreadModes.Color);
+            int y = RallyTaskBase.FindJoinButtons(Fixtures.Load("war-row-llsa.png")).Single().Center.Y;
+            using var line = new OpenCvSharp.Mat(image, new OpenCvSharp.Rect(285, y - 132, 330, 44));
+            using var dark = line.InRange(OpenCvSharp.Scalar.Black, OpenCvSharp.Scalar.All(170));
+            line.SetTo(new OpenCvSharp.Scalar(b, g, r), dark);
+
+            Assert.That(RallyTaskBase.IsOwnRow(image, y, "[KFC]llsa"), Is.True);
+        }
+
         [TestCase("bearhunt-pet-quick-use.png", true)]   // a battle skill selected, the skills ready
         [TestCase("bearhunt-pet-active.png", false)]     // just used: "Active: 02:00:00" instead of the buttons
         public void PetQuickUse(string screenshot, bool present) =>

@@ -422,7 +422,7 @@ namespace Bot.Core.Tasks.Modules
             var tried = new List<int>();
             for (int attempt = 0; attempt < allowed + 6 && joined < allowed; attempt++)
             {
-                var buttons = await FindJoinButtonsWithScrollAsync(instance, logger, cancellationToken, tried);
+                var buttons = await FindJoinButtonsWithScrollAsync(character, instance, logger, cancellationToken, tried);
                 if (buttons.Count == 0) break;
                 var bear = await FirstBearRowAsync(buttons, character, tried, eventEnd, instance, logger);
                 if (bear == null) continue;     // only other rallies on screen (now in tried): the next call scrolls on
@@ -438,10 +438,10 @@ namespace Bot.Core.Tasks.Modules
         }
 
         /// <summary>
-        /// The first "+" whose row targets the bear ("Lv. 1 Raging Bear" ~50 px below the "+") and isn't our own rally
-        /// (its "+" opens nothing); Titan Roc and other rallies are skipped
+        /// The first "+" whose row targets the bear ("Lv. 1 Raging Bear" ~50 px below the "+"); our own rally is
+        /// already left out of <paramref name="buttons"/>, Titan Roc and other rallies are skipped
         /// </summary>
-        /// <param name="skipped">Gets the rows passed over (not the bear, our own rally)</param>
+        /// <param name="skipped">Gets the rows passed over (not the bear, too full, too late)</param>
         private async Task<System.Drawing.Point?> FirstBearRowAsync(List<JoinButton> buttons, string character, List<int> skipped, DateTime? eventEnd, int instance, LogService logger)
         {
             // one screenshot for the whole list view: nothing is tapped between the rows
@@ -460,16 +460,11 @@ namespace Bot.Core.Tasks.Modules
             return null;
         }
 
-        /// <summary>Not the bear, our own rally, too full for our troops to matter, or launching too late to reach the bear</summary>
+        /// <summary>Not the bear, too full for our troops to matter, or launching too late to reach the bear</summary>
         private bool ShouldSkipRow(byte[] screenshot, Mat image, int plusY, string character, DateTime? eventEnd, int instance, LogService logger)
         {
             if (!MatchScreenshot(screenshot, BearTitleTemplate, BearRowArea(plusY), BearRowThreshold, instance, logger).found) return true;
             string leader = ReadRallyLeader(image, plusY);
-            if (IsOwnRally(leader, character))
-            {
-                logger.LogInfo($"[{character}] Bear Hunt: skipping our own rally ({leader})");
-                return true;
-            }
             long? free = FreeTroops(ReadRallyTroops(image, plusY));
             if (free < MinFreeTroops)
             {
@@ -506,34 +501,17 @@ namespace Bot.Core.Tasks.Modules
         /// <summary>Where a War row's target line ("Lv. 1 Raging Bear") is, from its "+"</summary>
         internal static Rectangle BearRowArea(int plusY) => new Rectangle(240, Math.Min(plusY + 20, 1280 - 70), 340, 70);
 
-        /// <summary>
-        /// The leader read on a War row is this character. OCR garbles the tag's brackets ("KFCIMAS SCHUIL24", "[KFC|Darth Vader"),
-        /// so the name must end the read text with at most a tag (+ bracket) of 5 characters before it.
-        /// </summary>
-        internal static bool IsOwnRally(string leader, string character) => CharacterRoster.EndsWithName(leader, character);
-
         // Dark text on a beige card (V cap 110 on a War row, 140 in the Task List: its beige is a little darker), white text on the Task List's date bars
         private static readonly Scalar DarkLow = new Scalar(0, 0, 0);
-        private static readonly Scalar RallyDarkHigh = new Scalar(180, 255, 110);
         private static readonly Scalar ListDarkHigh = new Scalar(180, 255, 140);
         private static readonly Scalar HeaderWhiteLow = new Scalar(0, 0, 235);
         private static readonly Scalar HeaderWhiteHigh = new Scalar(180, 50, 255);
-
-        /// <summary>The rally leader's name ("[KFC]llsa", dark text) on the row's first line, ~115 px above its "+"</summary>
-        internal static string ReadRallyLeader(Mat image, int plusY) => ReadRallyLine(image, plusY - 132, 330, null);
-
-        /// <summary>One line of a War row's card: dark text at <paramref name="top"/> (screen y), "" when that is above the screen</summary>
-        private static string ReadRallyLine(Mat image, int top, int width, string? whitelist) =>
-            top < 0 ? "" : MaskedTextOcr.Read(image, new Rectangle(285, top, width, 44), DarkLow, RallyDarkHigh, whitelist);
 
         /// <summary>
         /// A rally with less room than this is skipped: the join would send a few troops instead of our ~125,500
         /// (2026-11-10: joined with ~100 troops to a 1,775,230/1,802,710 rally)
         /// </summary>
         internal const long MinFreeTroops = 100_000;
-
-        /// <summary>The row's troop line ("176,610/1,481,610", dark text) under the leader name, ~70 px above its "+"</summary>
-        internal static string ReadRallyTroops(Mat image, int plusY) => ReadRallyLine(image, plusY - 92, 300, "0123456789,./");
 
         internal static string ReadRallyTroops(byte[] screenshot, int plusY)
         {
