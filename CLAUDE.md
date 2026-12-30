@@ -255,12 +255,16 @@ data/                 # next to the exe, created at runtime: daily_gates.json, t
 - The Bot tab is a task dashboard (`TaskDashboardViewModel`): run history in `data/task_history.json`, next run from `IScheduledTask` and `CycleManagementService.NextCycleUtc`. Characters are linked to their game account ID (`accountId` in the config) after Account Detection, so per-character data needs Change Account ("Switch characters each cycle") to have run once.
 - Settings > Tasks picks which tasks show on the Bot tab (`hiddenTasks` in the config); hidden tasks never run. The task switches on the Bot tab are `enabledTasks`.
 - Debug screenshots for a task go under `logs/screenshots/<task>/` next to the exe; remove the saving before committing.
-- Characters on the test login: [KFC]llsa (account 1104083889) and [KFC]Asli (34431520).
+- Characters on the test login: [KFC]llsa (account 110408389; older data has it misread as 1104083889) and [KFC]Asli (34431520).
 - Measuring template scores: Python 3.9 with `cv2` is installed (PIL is not). Score present vs absent screenshots with `cv2.matchTemplate(..., cv2.TM_CCOEFF_NORMED)`; Python needs Windows paths (`cygpath -m`).
 
 ## Gotchas
 - **Native deps via Git LFS**: the Tesseract/Leptonica DLLs (`runtimes/`) are Git LFS objects. Run `git lfs install` before cloning (or `git lfs pull` after) or OCR will fail at runtime.
 - **"Device emulator-5554 not found" while LDPlayer shows Android**: LDPlayer's ADB debugging is off (`"basicSettings.adbDebug": 1` missing from `vms/config/leidian0.config`), so the emulator opens no adb port. `AdbRecoveryService` switches it back on; by hand: LDPlayer Settings > Other settings > ADB debugging > Open local connection.
+- **Game updates**: `StartupTask.Update.cs` handles the "Update" popup at startup: its Update > the Play Store page's Update > wait until `dumpsys package` shows another version (max 10 min) > start the game again > "Resource pack downloading" > Download Now. Once per startup; the 5 min startup timeout gets 15 min extra. Walked by hand 2026-12-26 (it had blocked 8 cycles); the bot's own run waits for the next real update.
+- **Account ID**: read from the Governor Profile page (`AccountDetectionService.ReadAccountId`, screenshot tested), digits only (`CharacterRoster.IsRealId`). From the 2026-12-21 update to 12-27 the troop power ("4546MQ") was read instead, so gates and timers were keyed on an ID that kept changing. Update the area when a game update moves the page.
+- **All screenshots time out**: check the PC's load first (2026-12-27: ~20 Blender renders starved LDPlayer).
+- **Start the exe from its own folder**: `configs/` is relative to the working directory; started elsewhere the bot makes a blank config and cycles 0 accounts.
 - **StaticResourceExtension error**: Check for duplicate converters between App.xaml and views.
 - **Version**: Pass `-p:Version=x.x.x` to the build (single source of truth).
 - **Debug vs Release**: Debug allocates a console for log output.

@@ -176,15 +176,21 @@ namespace Bot.Core.Services
 
         /// <summary>The game account ID linked to this character by an earlier Account Detection, or null</summary>
         public static string? KnownAccountId(AccountSettings account, string name, int? kingdom) =>
-            Find(account, name, kingdom)?.AccountId is { Length: > 0 } id ? id : null;
+            Find(account, name, kingdom)?.AccountId is { } id && IsRealId(id) ? id : null;
 
         /// <summary>The real account ID linked to the character active on this instance, or null (none known, or no active character)</summary>
         public static string? ActiveKnownAccountId(AccountSettings account) =>
-            _active.TryGetValue(account.InstanceNumber, out var active) && KnownAccountId(account, active.Name, active.Kingdom) is { } id
-                && !IsFallbackId(id) ? id : null;
+            _active.TryGetValue(account.InstanceNumber, out var active) && KnownAccountId(account, active.Name, active.Kingdom) is { } id ? id : null;
 
         /// <summary>The ID Account Detection makes up when the OCR fails (<c>inst0_Name_fallback</c>)</summary>
         public static bool IsFallbackId(string? accountId) => accountId?.EndsWith("_fallback", StringComparison.Ordinal) == true;
+
+        /// <summary>
+        /// A game account ID as the profile page shows it: digits only ("1104083889", "34431520"). From 2026-12-21 to 12-26
+        /// the page had moved and the troop power ("4546MQ") was taken for the ID, a new one every time the power changed.
+        /// </summary>
+        public static bool IsRealId(string? accountId) =>
+            accountId is { Length: >= 7 and <= 12 } && accountId.All(char.IsAsciiDigit);
 
         /// <summary>
         /// Account Detection found the game account ID: store it on the active character, so the dashboard can find
@@ -193,7 +199,7 @@ namespace Bot.Core.Services
         public static void LinkAccountId(AccountSettings account, string accountId)
         {
             // A fallback ID (OCR failed) must never replace the real ID: the dashboard would lose the character's history
-            if (string.IsNullOrEmpty(accountId) || IsFallbackId(accountId) || !_active.TryGetValue(account.InstanceNumber, out var active)) return;
+            if (!IsRealId(accountId) || !_active.TryGetValue(account.InstanceNumber, out var active)) return;
             Dispatch(() =>
             {
                 var entry = Find(account, active.Name, active.Kingdom);

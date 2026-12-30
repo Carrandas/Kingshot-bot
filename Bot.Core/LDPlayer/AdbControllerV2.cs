@@ -408,6 +408,30 @@ namespace Bot.Core.LDPlayer
             }
         }
 
+        /// <summary>The installed version ("1.15.23"), or null when it can't be read</summary>
+        public async Task<string?> GetAppVersionAsync(string packageName, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return ParseVersionName(await ExecuteShellCommandAsync($"dumpsys package {packageName} | grep versionName", cancellationToken));
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning($"[ADBv2] Could not read the version of {packageName} on instance {_instanceNumber}: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>The first "versionName=..." of dumpsys package (a system app lists its factory version after it)</summary>
+        internal static string? ParseVersionName(string? dumpsys)
+        {
+            const string key = "versionName=";
+            int start = dumpsys?.IndexOf(key, StringComparison.Ordinal) ?? -1;
+            if (start < 0) return null;
+            var value = dumpsys![(start + key.Length)..].Split('\r', '\n', ' ')[0];
+            return value.Length > 0 ? value : null;
+        }
+
         /// <summary>
         /// Check if app is in foreground (similar to wosbot-master's isPackageRunning)
         /// </summary>

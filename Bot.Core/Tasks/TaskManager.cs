@@ -212,7 +212,8 @@ namespace Bot.Core.Tasks
             using var startupCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
             var startupTask = _startupTask.ExecuteAsync(account, contextLogger, startupCts.Token, false, _userNotifications);
-            var timeoutTask = Task.Delay(startupTimeoutMs, startupCts.Token);
+            StartupTask.TakeUpdateStarted(account.InstanceNumber); // a mark left by an earlier startup
+            var timeoutTask = StartupTimeoutAsync(account.InstanceNumber, startupTimeoutMs, startupCts.Token);
 
             contextLogger.LogInfo($"🚀 Running startup sequence{(initialStartupAttempt ? "" : " again")} with a {startupTimeoutMs / 1000}s timeout...");
 
@@ -241,6 +242,16 @@ namespace Bot.Core.Tasks
             }
             contextLogger.LogError($"❌ Startup failed but did not request recovery. Stopping task execution for this account.");
             return StartupOutcome.Halt;
+        }
+
+        /// <summary>The startup timeout, extended once when a game update is being installed</summary>
+        private static async Task StartupTimeoutAsync(int instanceNumber, int timeoutMs, CancellationToken cancellationToken)
+        {
+            await Task.Delay(timeoutMs, cancellationToken);
+            if (StartupTask.TakeUpdateStarted(instanceNumber))
+            {
+                await Task.Delay(StartupTask.UpdateExtraTime, cancellationToken);
+            }
         }
 
         private async Task<StartupOutcome> RebootAfterStartupTimeoutAsync(AccountSettings account, LogService contextLogger, CancellationToken cancellationToken)

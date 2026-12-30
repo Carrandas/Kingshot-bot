@@ -22,7 +22,7 @@ namespace Bot.Core.Tasks.Modules
     /// 3. Dismissing pop-ups and ads
     /// 4. Verifying the game state
     /// </summary>
-    public class StartupTask : BaseTaskWithCommonPatterns
+    public partial class StartupTask : BaseTaskWithCommonPatterns
     {
         public override TaskType TaskType => TaskType.Startup;
         public override string Name => "Startup Check";
@@ -187,6 +187,7 @@ namespace Bot.Core.Tasks.Modules
             public DateTime StartTime = DateTime.UtcNow;
             public int Attempts;
             public bool InKnownView;
+            public bool UpdateTried;
         }
 
         private const int POST_LOAD_DURATION_MS = 60000; // 1 minute timeout
@@ -236,6 +237,12 @@ namespace Bot.Core.Tasks.Modules
             {
                 logger.LogWarning($"[{account.AccountName}] Failed to take screenshot, skipping UI checks");
                 await Task.Delay(1000, cancellationToken);
+                return false;
+            }
+
+            // Before the ads: the update popup has a close button too
+            if (await HandleGameUpdateAsync(account, logger, screenshot, state, userNotifications, cancellationToken))
+            {
                 return false;
             }
 
@@ -640,6 +647,13 @@ namespace Bot.Core.Tasks.Modules
                 {
                     logger.LogError($"[{account.AccountName}] Failed to get screenshot for loading check");
                     return false;
+                }
+
+                // The resource popup leaves the logo visible: without a tap the loading screen would stay
+                if (await TapDownloadNowAsync(account, logger, screenshot, cancellationToken))
+                {
+                    loadingStartTime = DateTime.UtcNow;
+                    continue;
                 }
 
                 // Only the loading screen that was seen: checking the other variants added ~2.5 s once it was gone

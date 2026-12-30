@@ -6,7 +6,6 @@ using System;
 using System.Drawing;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Text.RegularExpressions;
 
 namespace Bot.Core.Services
 {
@@ -21,7 +20,7 @@ namespace Bot.Core.Services
         // UI coordinates
         private static readonly Point AccountInfoButton = new Point(54, 49);
         private static readonly Point BackButton = new Point(42, 38);
-        private static readonly Rectangle AccountIdArea = new Rectangle(310, 942, 149, 36); // 310,942 to 459,978
+        private static readonly Rectangle AccountIdArea = new Rectangle(316, 897, 184, 37); // the digits of "ID: 110408389"; the 2026-12-21 update moved the row up from y 942, where the troop power is now
         
         public AccountDetectionService(LogService logger)
         {
@@ -187,26 +186,16 @@ namespace Bot.Core.Services
                     return string.Empty;
                 }
                 
-                // Configure OCR for account ID reading
-                var ocrConfig = new OcrConfiguration
-                {
-                    ScaleFactor = 3,
-                    AdaptiveC = 7,
-                    MedianBlurKernelSize = 1,
-                    CharacterWhitelist = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_" // Allow alphanumeric and common separators
-                };
-                
                 // Add timeout protection to OCR operation
                 using var ocrTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 ocrTimeoutCts.CancelAfter(TimeSpan.FromSeconds(10)); // 10 second timeout for OCR
                 
-                using var ocr = new OcrService(_logger, ocrConfig);
-                string rawText;
+                string? accountId;
                 
                 try
                 {
-                    var ocrTask = Task.Run(() => ocr.ExtractTextFromScreenArea(screenshot, AccountIdArea), ocrTimeoutCts.Token);
-                    rawText = await ocrTask.ConfigureAwait(false);
+                    var ocrTask = Task.Run(() => ReadAccountId(screenshot, _logger), ocrTimeoutCts.Token);
+                    accountId = await ocrTask.ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (ocrTimeoutCts.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
                 {
@@ -214,34 +203,7 @@ namespace Bot.Core.Services
                     return string.Empty;
                 }
                 
-                _logger.LogInfo($"Raw OCR text for account ID: '{rawText}'");
-                
-                if (string.IsNullOrWhiteSpace(rawText))
-                {
-                    return string.Empty;
-                }
-                
-                // Clean up the text - remove whitespace and extract meaningful part
-                string cleanedText = rawText.Trim();
-                
-                // Try to extract account ID pattern - look for sequences of alphanumeric characters
-                var match = Regex.Match(cleanedText, @"[A-Za-z0-9_-]+", RegexOptions.None, Bot.Core.Utils.RegexTimeouts.Default);
-                if (match.Success && match.Value.Length >= 3) // Minimum 3 characters for valid ID
-                {
-                    string accountId = match.Value;
-                    _logger.LogInfo($"Extracted account ID: '{accountId}' from raw text: '{rawText}'");
-                    return accountId;
-                }
-                
-                // If no clear pattern found but we have text, use the cleaned version
-                if (cleanedText.Length >= 3)
-                {
-                    _logger.LogInfo($"Using cleaned text as account ID: '{cleanedText}' from raw text: '{rawText}'");
-                    return cleanedText;
-                }
-                
-                _logger.LogWarning($"Could not extract valid account ID from text: '{rawText}'");
-                return string.Empty;
+                return accountId ?? string.Empty;
             }
             catch (Exception ex)
             {
@@ -250,6 +212,23 @@ namespace Bot.Core.Services
             }
         }
         
+        /// <summary>The ID on the Governor Profile page, or null when the row doesn't read as one (e.g. the page moved again)</summary>
+        internal static string? ReadAccountId(byte[] screenshot, LogService logger)
+        {
+            using var ocr = new OcrService(logger, new OcrConfiguration
+            {
+                ScaleFactor = 3,
+                AdaptiveC = 7,
+                MedianBlurKernelSize = 1,
+                CharacterWhitelist = "0123456789",
+                PageSegMode = Tesseract.PageSegMode.SingleLine
+            });
+            var text = ocr.ExtractTextFromScreenArea(screenshot, AccountIdArea).Trim();
+            if (CharacterRoster.IsRealId(text)) return text;
+            logger.LogWarning($"Not an account ID on the profile page: '{text}'");
+            return null;
+        }
+
         /// <summary>
         /// Generates a fallback account ID when detection fails
         /// </summary>
